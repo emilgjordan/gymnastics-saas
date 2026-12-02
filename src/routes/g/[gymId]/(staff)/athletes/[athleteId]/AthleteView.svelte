@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll, pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import SkillBoard from '$lib/components/SkillBoard.svelte';
-	import ActivityList from '$lib/components/ActivityList.svelte';
+	import HistoryList from '$lib/components/history/HistoryList.svelte';
+	import SkillHistoryDrawer from '$lib/components/history/SkillHistoryDrawer.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import { submit } from '$lib/forms';
 	import { createOptimistic } from '$lib/optimistic.svelte';
 	import { summarize, type SkillStatus } from '$lib/progress';
+	import type { LatestNote } from '$lib/history';
 	import type { PageData } from './$types';
 
 	let {
@@ -31,7 +35,6 @@
 			const prev = out[id];
 			out[id] = {
 				status,
-				note: prev?.note ?? null,
 				masteredAt:
 					status === 'mastered'
 						? prev?.status === 'mastered'
@@ -49,6 +52,23 @@
 				.map((s) => statuses[s.id]?.status ?? 'not_started')
 		)
 	);
+
+	// New notes show on the card instantly, the same way.
+	const noteOpt = createOptimistic<LatestNote>(() => v.latestNotes);
+	const latestNotes = $derived(
+		Object.keys(noteOpt.overrides).length
+			? { ...v.latestNotes, ...noteOpt.overrides }
+			: v.latestNotes
+	);
+
+	const athleteBase = $derived(`/g/${page.params.gymId}/athletes/${athlete.id}`);
+	const skillHref = (skillId: string) => `${athleteBase}/skills/${skillId}`;
+
+	function openHistory(skillId: string, e: MouseEvent) {
+		if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		e.preventDefault();
+		pushState(skillHref(skillId), { skillHistory: { athleteId: athlete.id, skillId } });
+	}
 
 	async function copy(text: string) {
 		await navigator.clipboard.writeText(text);
@@ -224,9 +244,47 @@
 	currentLevelId={athlete.levelId}
 	editable
 	onStatus={(skillId) => opt.enhance(skillId, (fd) => String(fd.get('status')) as SkillStatus)}
+	{latestNotes}
+	onNote={(skillId) =>
+		noteOpt.enhance(skillId, (fd) => ({
+			body: String(fd.get('note') ?? '').trim(),
+			at: new Date()
+		}))}
+	historyHref={skillHref}
+	onHistory={openHistory}
+/>
+
+<SkillHistoryDrawer
+	athleteId={athlete.id}
+	base={athleteBase}
+	skills={c.skills}
+	levels={c.levels}
+	events={c.events}
+	{statuses}
+	canPost
+	me={page.data.user?.name}
+	onChanged={() => invalidateAll()}
 />
 
 <section class="mt-8 card">
-	<h2 class="border-b border-slate-100 px-4 py-3 font-semibold">History</h2>
-	<ActivityList items={v.activity} showAthlete={false} />
+	<div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+		<h2 class="font-semibold">History</h2>
+		<a href="{athleteBase}/history" class="text-sm text-indigo-600 hover:underline"
+			>See full history →</a
+		>
+	</div>
+	<div class="px-4 py-3">
+		{#key v.history}
+			<HistoryList
+				initial={v.history}
+				endpoint="{athleteBase}/history/entries"
+				actionUrl={athleteBase}
+				showSkill
+				{skillHref}
+				paginate={false}
+				empty="No history yet. Status changes and notes will appear here."
+				onChanged={() => invalidateAll()}
+			/>
+		{/key}
+	</div>
 </section>

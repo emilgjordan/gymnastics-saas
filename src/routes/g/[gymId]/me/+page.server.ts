@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { athlete, athleteSkill, team } from '$lib/server/db/schema';
 import { getCurriculum } from '$lib/server/athletes';
-import { recentActivity } from '$lib/server/activity';
+import { getHistory, latestNotes } from '$lib/server/history';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, params }) => {
@@ -25,20 +25,22 @@ async function loadMe(gymId: string, userId: string) {
 
 	const [curriculum, profiles] = await Promise.all([getCurriculum(gymId), profilesP]);
 	const ids = profiles.map((p) => p.id);
-	const [skillRows, activities] = await Promise.all([
+	const [skillRows, notes, histories] = await Promise.all([
 		ids.length
 			? db
 					.select({
 						athleteId: athleteSkill.athleteId,
 						skillId: athleteSkill.skillId,
 						status: athleteSkill.status,
-						note: athleteSkill.note,
 						masteredAt: athleteSkill.masteredAt
 					})
 					.from(athleteSkill)
 					.where(inArray(athleteSkill.athleteId, ids))
 			: [],
-		Promise.all(ids.map((id) => recentActivity(gymId, { athleteId: id, limit: 10 })))
+		latestNotes(ids),
+		Promise.all(
+			ids.map((id) => getHistory({ gymId, athleteId: id, limit: 5 }, { userId, role: 'student' }))
+		)
 	]);
 
 	return {
@@ -48,9 +50,10 @@ async function loadMe(gymId: string, userId: string) {
 			statuses: Object.fromEntries(
 				skillRows
 					.filter((r) => r.athleteId === a.id)
-					.map((r) => [r.skillId, { status: r.status, note: r.note, masteredAt: r.masteredAt }])
+					.map((r) => [r.skillId, { status: r.status, masteredAt: r.masteredAt }])
 			),
-			activity: activities[i]
+			latestNotes: notes.get(a.id) ?? {},
+			history: histories[i]
 		}))
 	};
 }

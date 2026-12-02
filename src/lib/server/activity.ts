@@ -1,7 +1,8 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { db } from './db';
-import { athlete, skill, skillLog, user, level } from './db/schema';
+import { athlete, skill, skillLog, user, level, type SkillStatus } from './db/schema';
 
+/** Recent status changes (not notes) for the dashboard-style activity list. */
 export async function recentActivity(
 	gymId: string,
 	opts: { athleteId?: string; limit?: number } = {}
@@ -13,8 +14,8 @@ export async function recentActivity(
 			athleteName: athlete.name,
 			skillName: skill.name,
 			levelName: level.name,
-			from: skillLog.fromStatus,
-			to: skillLog.toStatus,
+			from: sql<SkillStatus>`${skillLog.fromStatus}`,
+			to: sql<SkillStatus>`${skillLog.toStatus}`,
 			by: user.name,
 			at: skillLog.createdAt
 		})
@@ -26,6 +27,7 @@ export async function recentActivity(
 		.where(
 			and(
 				eq(skillLog.gymId, gymId),
+				eq(skillLog.type, 'status_change'),
 				opts.athleteId ? eq(skillLog.athleteId, opts.athleteId) : undefined
 			)
 		)
