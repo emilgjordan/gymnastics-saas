@@ -5,6 +5,7 @@
 	import ProgressBar from './ProgressBar.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { statusLabel, statusOrder, summarize, type SkillStatus } from '$lib/progress';
+	import { shortDate, type LatestNote } from '$lib/history';
 
 	type Lvl = { id: string; name: string };
 	type Ev = { id: string; name: string };
@@ -15,7 +16,7 @@
 		levelId: string;
 		apparatusId: string;
 	};
-	type St = { status: SkillStatus; note: string | null; masteredAt: Date | string | null };
+	type St = { status: SkillStatus; masteredAt: Date | string | null };
 
 	let {
 		levels,
@@ -24,7 +25,11 @@
 		statuses,
 		currentLevelId,
 		editable = false,
-		onStatus
+		onStatus,
+		latestNotes = {},
+		historyHref,
+		onHistory,
+		onNote
 	}: {
 		levels: Lvl[];
 		events: Ev[];
@@ -34,12 +39,41 @@
 		editable?: boolean;
 		/** Optimistic handler for status buttons; falls back to a plain reload when omitted. */
 		onStatus?: (skillId: string) => SubmitFunction;
+		/** Latest note per skill id, shown on the card. */
+		latestNotes?: Record<string, LatestNote>;
+		/** URL of a skill's history page; shows a "History" link on each card. */
+		historyHref?: (skillId: string) => string;
+		/** Intercepts a plain click on "History" (e.g. to open it in a drawer). */
+		onHistory?: (skillId: string, e: MouseEvent) => void;
+		/** Optimistic handler for adding a note (posts to `?/addEntry`). */
+		onNote?: (skillId: string) => SubmitFunction;
 	} = $props();
 
 	// svelte-ignore state_referenced_locally
 	let selected = $state(currentLevelId ?? levels[0]?.id ?? null);
 	let filter = $state<'all' | SkillStatus>('all');
 	let editingNote = $state<string | null>(null);
+	/** Text of a note whose save failed, so it isn't lost. */
+	let drafts = $state<Record<string, string>>({});
+
+	function noteSubmit(skillId: string): SubmitFunction {
+		const inner = onNote
+			? onNote(skillId)
+			: submit({ reset: false, success: 'Note added', onSuccess: () => (editingNote = null) });
+		return (input) => {
+			const text = String(input.formData.get('note') ?? '').trim();
+			if (!text) return input.cancel();
+			drafts[skillId] = text;
+			if (onNote) editingNote = null; // optimistic: the card shows the note right away
+			const after = inner(input);
+			return async (opts) => {
+				if (opts.result.type === 'success') delete drafts[skillId];
+				else if (onNote) editingNote = skillId;
+				const cb = await after;
+				if (typeof cb === 'function') await cb(opts);
+			};
+		};
+	}
 
 	const statusOf = (id: string): SkillStatus => statuses[id]?.status ?? 'not_started';
 
@@ -132,6 +166,7 @@
 					{#each g.skills as s (s.id)}
 						{@const st = statusOf(s.id)}
 						{@const rec = statuses[s.id]}
+						{@const note = latestNotes[s.id]}
 						<li class="px-4 py-3">
 							<div class="flex flex-wrap items-center justify-between gap-2">
 								<div class="min-w-0">
@@ -176,35 +211,39 @@
 							{#if editingNote === s.id}
 								<form
 									method="POST"
-									action="?/setNote"
+									action="?/addEntry"
 									class="mt-2 flex gap-2"
-									use:enhance={submit({
-										reset: false,
-										success: 'Note saved',
-										onSuccess: () => (editingNote = null)
-									})}
+									use:enhance={noteSubmit(s.id)}
 								>
 									<input type="hidden" name="skillId" value={s.id} />
+									<label class="sr-only" for="note-{s.id}">New note for {s.name}</label>
 									<!-- svelte-ignore a11y_autofocus -->
 									<input
+										id="note-{s.id}"
 										class="input py-1 text-xs"
 										name="note"
-										value={rec?.note ?? ''}
-										placeholder="Coach note (e.g. needs a spot, work on arms)"
+										value={drafts[s.id] ?? ''}
+										maxlength="2000"
+										required
+										placeholder="New note (e.g. needs a spot, work on arms)"
 										autofocus
+										onkeydown={(e) => e.key === 'Escape' && (editingNote = null)}
 									/>
-									<button class="btn-primary btn-sm">Save</button>
+									<button class="btn-primary btn-sm">Add</button>
 									<button
 										type="button"
 										class="btn-ghost btn-sm"
 										onclick={() => (editingNote = null)}>Cancel</button
 									>
 								</form>
-							{:else if rec?.note || rec?.masteredAt || editable}
+							{:else if note || rec?.masteredAt || editable || historyHref}
 								<div
 									class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500"
 								>
-									{#if rec?.note}<span class="italic">“{rec.note}”</span>{/if}
+									{#if note}<span class="min-w-0 italic"
+											>“{note.body}”
+											<span class="text-slate-400 not-italic">· {shortDate(note.at)}</span></span
+										>{/if}
 									{#if st === 'mastered' && rec?.masteredAt}<span
 											>Mastered {fmt(rec.masteredAt)}</span
 										>{/if}
@@ -214,8 +253,15 @@
 											class="text-indigo-600 hover:underline"
 											onclick={() => (editingNote = s.id)}
 										>
-											{rec?.note ? 'Edit note' : 'Add note'}
+											Add note
 										</button>
+									{/if}
+									{#if historyHref}
+										<a
+											href={historyHref(s.id)}
+											class="text-indigo-600 hover:underline"
+											onclick={(e) => onHistory?.(s.id, e)}>History</a
+										>
 									{/if}
 								</div>
 							{/if}

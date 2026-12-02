@@ -114,7 +114,24 @@ export async function setSkillStatus(opts: {
 	skillId: string;
 	status: SkillStatus;
 	byUserId: string;
-	note?: string | null;
+}) {
+	return recordSkillUpdate(opts);
+}
+
+/**
+ * Change an athlete's skill status and/or add a coach note, in one transaction.
+ * Both entries get the same timestamp; the status change is written first, so its `seq` is
+ * lower and the note sorts directly above it in newest-first timelines.
+ * The caller must have checked that the athlete belongs to `gymId`.
+ * Returns false when the skill isn't in this gym.
+ */
+export async function recordSkillUpdate(opts: {
+	gymId: string;
+	athleteId: string;
+	skillId: string;
+	byUserId: string;
+	status?: SkillStatus;
+	note?: string;
 }) {
 	const [sk] = await db
 		.select({ id: skill.id })
@@ -124,47 +141,61 @@ export async function setSkillStatus(opts: {
 	if (!sk) return false;
 
 	await db.transaction(async (tx) => {
-		const [existing] = await tx
-			.select()
-			.from(athleteSkill)
-			.where(
-				and(eq(athleteSkill.athleteId, opts.athleteId), eq(athleteSkill.skillId, opts.skillId))
-			)
-			.limit(1);
-		const from = existing?.status ?? 'not_started';
 		const now = new Date();
-		const masteredAt =
-			opts.status === 'mastered'
-				? from === 'mastered'
-					? (existing?.masteredAt ?? now)
-					: now
-				: null;
-		const note = opts.note === undefined ? (existing?.note ?? null) : opts.note || null;
+		if (opts.status) {
+			const [existing] = await tx
+				.select({ status: athleteSkill.status, masteredAt: athleteSkill.masteredAt })
+				.from(athleteSkill)
+				.where(
+					and(eq(athleteSkill.athleteId, opts.athleteId), eq(athleteSkill.skillId, opts.skillId))
+				)
+				.limit(1)
+				.for('update');
+			const from = existing?.status ?? 'not_started';
+			const masteredAt =
+				opts.status === 'mastered'
+					? from === 'mastered'
+						? (existing?.masteredAt ?? now)
+						: now
+					: null;
 
-		await tx
-			.insert(athleteSkill)
-			.values({
-				athleteId: opts.athleteId,
-				skillId: opts.skillId,
-				status: opts.status,
-				note,
-				masteredAt,
-				updatedAt: now,
-				updatedBy: opts.byUserId
-			})
-			.onConflictDoUpdate({
-				target: [athleteSkill.athleteId, athleteSkill.skillId],
-				set: { status: opts.status, note, masteredAt, updatedAt: now, updatedBy: opts.byUserId }
-			});
+			await tx
+				.insert(athleteSkill)
+				.values({
+					athleteId: opts.athleteId,
+					skillId: opts.skillId,
+					status: opts.status,
+					masteredAt,
+					updatedAt: now,
+					updatedBy: opts.byUserId
+				})
+				.onConflictDoUpdate({
+					target: [athleteSkill.athleteId, athleteSkill.skillId],
+					set: { status: opts.status, masteredAt, updatedAt: now, updatedBy: opts.byUserId }
+				});
 
-		if (from !== opts.status) {
+			if (from !== opts.status) {
+				await tx.insert(skillLog).values({
+					gymId: opts.gymId,
+					athleteId: opts.athleteId,
+					skillId: opts.skillId,
+					type: 'status_change',
+					fromStatus: from,
+					toStatus: opts.status,
+					byUserId: opts.byUserId,
+					createdAt: now
+				});
+			}
+		}
+		if (opts.note) {
 			await tx.insert(skillLog).values({
 				gymId: opts.gymId,
 				athleteId: opts.athleteId,
 				skillId: opts.skillId,
-				fromStatus: from,
-				toStatus: opts.status,
-				byUserId: opts.byUserId
+				type: 'note',
+				body: opts.note,
+				byUserId: opts.byUserId,
+				createdAt: now
 			});
 		}
 	});

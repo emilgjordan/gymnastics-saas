@@ -11,6 +11,10 @@ declare global {
 			gym?: { id: string; name: string };
 			membership?: { id: string; role: Role };
 		}
+		interface PageState {
+			/** Skill history open in a drawer over the skill board (shallow routing). */
+			skillHistory?: { athleteId: string; skillId: string };
+		}
 	}
 }
 

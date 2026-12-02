@@ -1,12 +1,24 @@
 <script lang="ts">
+	import { pushState } from '$app/navigation';
+	import { page } from '$app/state';
 	import SkillBoard from '$lib/components/SkillBoard.svelte';
-	import ActivityList from '$lib/components/ActivityList.svelte';
+	import HistoryList from '$lib/components/history/HistoryList.svelte';
+	import SkillHistoryDrawer from '$lib/components/history/SkillHistoryDrawer.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import { summarize } from '$lib/progress';
 	import type { PageData } from './$types';
 
 	let { me }: { me: Awaited<PageData['me']> } = $props();
 	const c = $derived(me.curriculum);
+	const base = (athleteId: string) => `/g/${page.params.gymId}/me/${athleteId}`;
+
+	function openHistory(athleteId: string) {
+		return (skillId: string, e: MouseEvent) => {
+			if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+			e.preventDefault();
+			pushState(`${base(athleteId)}/skills/${skillId}`, { skillHistory: { athleteId, skillId } });
+		};
+	}
 </script>
 
 {#if me.profiles.length === 0}
@@ -63,8 +75,8 @@
 						<li
 							class="rounded-full bg-amber-50 px-3 py-1 text-sm text-amber-800 ring-1 ring-amber-200 ring-inset"
 						>
-							{s.name}{#if p.statuses[s.id]?.note}<span class="text-amber-600"
-									>&nbsp;— {p.statuses[s.id].note}</span
+							{s.name}{#if p.latestNotes[s.id]}<span class="text-amber-600"
+									>&nbsp;— {p.latestNotes[s.id].body}</span
 								>{/if}
 						</li>
 					{/each}
@@ -79,11 +91,40 @@
 			skills={c.skills}
 			statuses={p.statuses}
 			currentLevelId={p.athlete.levelId}
+			latestNotes={p.latestNotes}
+			historyHref={(skillId) => `${base(p.athlete.id)}/skills/${skillId}`}
+			onHistory={openHistory(p.athlete.id)}
+		/>
+
+		<SkillHistoryDrawer
+			athleteId={p.athlete.id}
+			base={base(p.athlete.id)}
+			skills={c.skills}
+			levels={c.levels}
+			events={c.events}
+			statuses={p.statuses}
+			canPost={false}
 		/>
 
 		<section class="mt-8 card">
-			<h2 class="border-b border-slate-100 px-4 py-3 font-semibold">Recent progress</h2>
-			<ActivityList items={p.activity} showAthlete={false} />
+			<div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+				<h2 class="font-semibold">Recent progress</h2>
+				<a href="{base(p.athlete.id)}/history" class="text-sm text-indigo-600 hover:underline"
+					>See full history →</a
+				>
+			</div>
+			<div class="px-4 py-3">
+				{#key p.history}
+					<HistoryList
+						initial={p.history}
+						endpoint="{base(p.athlete.id)}/history/entries"
+						showSkill
+						skillHref={(skillId) => `${base(p.athlete.id)}/skills/${skillId}`}
+						paginate={false}
+						empty="No progress recorded yet."
+					/>
+				{/key}
+			</div>
 		</section>
 	</div>
 {/each}

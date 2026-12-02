@@ -8,15 +8,18 @@ import {
 	getCurriculum,
 	setSkillStatus
 } from '$lib/server/athletes';
-import { recentActivity } from '$lib/server/activity';
+import { getHistory, latestNotes, type Viewer } from '$lib/server/history';
+import { staffHistoryActions } from '$lib/server/historyRoutes';
 import { createInvite } from '$lib/server/invites';
 import { staff } from '$lib/server/guards';
 import { str } from '$lib/server/util';
 import { isStatus } from '$lib/progress';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, url }) => {
+export const load: PageServerLoad = async (event) => {
+	const { params, url } = event;
 	const { gymId, athleteId } = params;
+	const { userId, role } = staff(event);
 	// Header data (name, team, level) blocks navigation so a bad id still 404s;
 	// everything else streams in behind a skeleton.
 	const headerP = db
@@ -37,7 +40,7 @@ export const load: PageServerLoad = async ({ params, url }) => {
 		.where(and(eq(athlete.id, athleteId), eq(athlete.gymId, gymId)))
 		.limit(1)
 		.then((r) => r[0] ?? null);
-	const view = loadAthleteView(gymId, athleteId, headerP, url.origin);
+	const view = loadAthleteView(gymId, athleteId, headerP, url.origin, { userId, role });
 	const a = await headerP;
 	if (!a) {
 		view.catch(() => {});
@@ -62,9 +65,10 @@ async function loadAthleteView(
 	gymId: string,
 	athleteId: string,
 	headerP: Promise<{ userId: string | null; levelId: string | null } | null>,
-	origin: string
+	origin: string,
+	viewer: Viewer
 ) {
-	const [curriculum, st, teams, activity, linked, openInvite] = await Promise.all([
+	const [curriculum, st, teams, history, notes, linked, openInvite] = await Promise.all([
 		getCurriculum(gymId),
 		getAthleteSkills(athleteId),
 		db
@@ -72,7 +76,8 @@ async function loadAthleteView(
 			.from(team)
 			.where(eq(team.gymId, gymId))
 			.orderBy(asc(team.name)),
-		recentActivity(gymId, { athleteId, limit: 20 }),
+		getHistory({ gymId, athleteId, limit: 5 }, viewer),
+		latestNotes([athleteId]),
 		headerP.then((a) =>
 			a?.userId
 				? db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, a.userId))
@@ -93,7 +98,7 @@ async function loadAthleteView(
 	const a = await headerP;
 
 	const statuses = Object.fromEntries(
-		[...st].map(([k, v]) => [k, { status: v.status, note: v.note, masteredAt: v.masteredAt }])
+		[...st].map(([k, v]) => [k, { status: v.status, masteredAt: v.masteredAt }])
 	);
 	const idx = curriculum.levels.findIndex((l) => l.id === a?.levelId);
 	const nextLevel = idx >= 0 ? (curriculum.levels[idx + 1] ?? null) : null;
@@ -102,7 +107,8 @@ async function loadAthleteView(
 		curriculum,
 		statuses,
 		teams,
-		activity,
+		history,
+		latestNotes: notes.get(athleteId) ?? {},
 		login: linked[0] ?? null,
 		inviteUrl: openInvite[0] ? `${origin}/invite/${openInvite[0].token}` : null,
 		nextLevel
@@ -131,21 +137,7 @@ export const actions: Actions = {
 		});
 		if (!ok) return fail(400, { message: 'Unknown skill' });
 	},
-	setNote: async (event) => {
-		const { gymId, userId, a } = await load404(event);
-		const form = await event.request.formData();
-		const skillId = str(form, 'skillId');
-		const st = await getAthleteSkills(a.id);
-		const status = st.get(skillId)?.status ?? 'not_started';
-		await setSkillStatus({
-			gymId,
-			athleteId: a.id,
-			skillId,
-			status,
-			byUserId: userId,
-			note: str(form, 'note')
-		});
-	},
+	...staffHistoryActions,
 	update: async (event) => {
 		const { gymId, a } = await load404(event);
 		const form = await event.request.formData();

@@ -15,8 +15,11 @@ Built with SvelteKit (Svelte 5), Tailwind CSS 4, Drizzle ORM + PostgreSQL and Be
 - **Curriculum** – each gym has its own ordered **levels**, **events** (floor, beam, bars, vault, …)
   and **skills**. New gyms can start from a built-in Level 1–5 template (`src/lib/server/template.ts`).
 - **Athletes** – bulk add (paste a list of names), filter/search, bulk-assign team or level.
-- **Skill tracking** – one tap to set _Not started / Working on / Mastered_, optional coach note per
-  skill, mastered date, and a full change history.
+- **Skill tracking** – one tap to set _Not started / Working on / Mastered_, dated coach notes
+  (append-only; the author can edit or delete, owners can delete), mastered date.
+- **History timeline** – every status change and note is a dated entry. Open a skill's history from
+  the skill board (drawer, or its own page), or see one feed per athlete grouped by day and filterable
+  by event and entry type. Athletes/parents see the same history for their own athlete, read-only.
 - **Levels** – coaches set an athlete's level; the app shows progress through it and flags athletes
   who have mastered every skill as **ready to move up** (one-click "Move to next level").
 - **Teams** – assign athletes and coaches, see average progress, and use the **skill matrix**
@@ -49,12 +52,13 @@ Open http://localhost:5173.
 
 All use the password `password123`:
 
-| Email             | Role                   |
-| ----------------- | ---------------------- |
-| `owner@demo.test` | Owner                  |
-| `coach@demo.test` | Coach                  |
-| `emma@demo.test`  | Student (athlete Emma) |
-| `liam@demo.test`  | Student (athlete Liam) |
+| Email              | Role                   |
+| ------------------ | ---------------------- |
+| `owner@demo.test`  | Owner                  |
+| `coach@demo.test`  | Coach                  |
+| `coach2@demo.test` | Coach                  |
+| `emma@demo.test`   | Student (athlete Emma) |
+| `liam@demo.test`   | Student (athlete Liam) |
 
 Re-running the seed deletes and recreates the demo gym and accounts.
 

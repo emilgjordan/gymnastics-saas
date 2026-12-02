@@ -1,4 +1,3 @@
-import { relations } from 'drizzle-orm';
 import {
 	pgTable,
 	text,
@@ -7,8 +6,11 @@ import {
 	pgEnum,
 	primaryKey,
 	uniqueIndex,
-	index
+	index,
+	check,
+	bigint
 } from 'drizzle-orm/pg-core';
+import { relations, sql } from 'drizzle-orm';
 import { user } from './auth.schema';
 
 const id = () =>
@@ -20,7 +22,11 @@ const createdAt = () => timestamp('created_at').defaultNow().notNull();
 export const roleEnum = pgEnum('member_role', ['owner', 'coach', 'student']);
 export const skillStatusEnum = pgEnum('skill_status', ['not_started', 'working', 'mastered']);
 
+/** Kinds of entry on a skill's history timeline. Add 'video' here in phase 2. */
+export const skillEventTypeEnum = pgEnum('skill_event_type', ['status_change', 'note']);
+
 export type Role = (typeof roleEnum.enumValues)[number];
+export type SkillEventType = (typeof skillEventTypeEnum.enumValues)[number];
 export type SkillStatus = (typeof skillStatusEnum.enumValues)[number];
 
 export const gym = pgTable('gym', {
@@ -150,6 +156,10 @@ export const athleteSkill = pgTable(
 			.notNull()
 			.references(() => skill.id, { onDelete: 'cascade' }),
 		status: skillStatusEnum('status').notNull().default('not_started'),
+		/**
+		 * @deprecated Notes now live in `skill_log` (type 'note'); migration 0002 copied these
+		 * values there. Nothing reads or writes this column; drop it in a follow-up migration.
+		 */
 		note: text('note'),
 		masteredAt: timestamp('mastered_at'),
 		updatedAt: timestamp('updated_at').defaultNow().notNull(),
@@ -158,10 +168,18 @@ export const athleteSkill = pgTable(
 	(t) => [primaryKey({ columns: [t.athleteId, t.skillId] })]
 );
 
+/**
+ * Skill events: one dated entry per change to an athlete's skill (the history timeline).
+ * - status_change: from_status/to_status set, body null. Never edited or deleted.
+ * - note: body set (+ edited_at once edited), statuses null. Author may edit/delete;
+ *   owners may delete.
+ * Order entries by (created_at, seq); seq breaks ties between rows written in one instant.
+ */
 export const skillLog = pgTable(
 	'skill_log',
 	{
 		id: id(),
+		seq: bigint('seq', { mode: 'number' }).generatedAlwaysAsIdentity().notNull(),
 		gymId: text('gym_id')
 			.notNull()
 			.references(() => gym.id, { onDelete: 'cascade' }),
@@ -171,14 +189,22 @@ export const skillLog = pgTable(
 		skillId: text('skill_id')
 			.notNull()
 			.references(() => skill.id, { onDelete: 'cascade' }),
-		fromStatus: skillStatusEnum('from_status').notNull(),
-		toStatus: skillStatusEnum('to_status').notNull(),
+		type: skillEventTypeEnum('type').notNull().default('status_change'),
+		fromStatus: skillStatusEnum('from_status'),
+		toStatus: skillStatusEnum('to_status'),
+		body: text('body'),
+		editedAt: timestamp('edited_at'),
 		byUserId: text('by_user_id').references(() => user.id, { onDelete: 'set null' }),
 		createdAt: createdAt()
 	},
 	(t) => [
 		index('skill_log_gym_idx').on(t.gymId, t.createdAt),
-		index('skill_log_athlete_idx').on(t.athleteId)
+		index('skill_log_athlete_time_idx').on(t.athleteId, t.createdAt, t.seq),
+		index('skill_log_athlete_skill_time_idx').on(t.athleteId, t.skillId, t.createdAt, t.seq),
+		check(
+			'skill_log_shape_check',
+			sql`(${t.type} = 'status_change' and ${t.fromStatus} is not null and ${t.toStatus} is not null and ${t.body} is null) or (${t.type} = 'note' and ${t.body} is not null and ${t.fromStatus} is null and ${t.toStatus} is null)`
+		)
 	]
 );
 

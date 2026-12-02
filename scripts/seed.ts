@@ -1,6 +1,6 @@
 /**
- * Creates a demo gym with an owner, a coach, two athlete logins, teams,
- * athletes and some random progress.
+ * Creates a demo gym with an owner, two coaches, two athlete logins, teams,
+ * athletes and some random progress and coach notes.
  *
  *   npm run db:seed
  *
@@ -37,6 +37,7 @@ const PASSWORD = 'password123';
 const people = [
 	{ key: 'owner', name: 'Olivia Owner', email: 'owner@demo.test' },
 	{ key: 'coach', name: 'Carlos Coach', email: 'coach@demo.test' },
+	{ key: 'coach2', name: 'Dana Diaz', email: 'coach2@demo.test' },
 	{ key: 'emma', name: 'Emma Johnson', email: 'emma@demo.test' },
 	{ key: 'liam', name: 'Liam Chen', email: 'liam@demo.test' }
 ] as const;
@@ -88,6 +89,7 @@ async function main() {
 		.values({ gymId: g.id, userId: uid.coach, role: 'coach' })
 		.returning();
 	await db.insert(member).values([
+		{ gymId: g.id, userId: uid.coach2, role: 'coach' },
 		{ gymId: g.id, userId: uid.emma, role: 'student' },
 		{ gymId: g.id, userId: uid.liam, role: 'student' }
 	]);
@@ -126,6 +128,11 @@ async function main() {
 		{ name: 'Ethan Moore', team: 2, level: 1 }
 	];
 
+	const emmaNotes: [string, string][] = [
+		['coach', 'Arms by the ears on the way up'],
+		['coach2', 'Much tighter today, try it without the mat next week']
+	];
+
 	let seed = 42;
 	const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -159,11 +166,7 @@ async function main() {
 				status,
 				masteredAt: status === 'mastered' ? at : null,
 				updatedAt: at,
-				updatedBy: uid.coach,
-				note:
-					status === 'working' && rand() < 0.3
-						? 'Getting close — keep practising with a spot'
-						: null
+				updatedBy: uid.coach
 			});
 			if (li === r.level) {
 				await db.insert(skillLog).values({
@@ -174,6 +177,30 @@ async function main() {
 					toStatus: status,
 					byUserId: uid.coach,
 					createdAt: at
+				});
+			}
+			if (status === 'working' && rand() < 0.3) {
+				await db.insert(skillLog).values({
+					gymId: g.id,
+					athleteId: a.id,
+					skillId: sk.id,
+					type: 'note',
+					body: 'Getting close — keep practising with a spot',
+					byUserId: uid.coach,
+					createdAt: new Date(at.getTime() + 60_000)
+				});
+			}
+			// Emma gets a note from each coach so note permissions can be tried out.
+			if (n === 0 && status === 'working' && emmaNotes.length) {
+				const [by, body] = emmaNotes.shift()!;
+				await db.insert(skillLog).values({
+					gymId: g.id,
+					athleteId: a.id,
+					skillId: sk.id,
+					type: 'note',
+					body,
+					byUserId: uid[by],
+					createdAt: new Date(at.getTime() + 120_000)
 				});
 			}
 		}
