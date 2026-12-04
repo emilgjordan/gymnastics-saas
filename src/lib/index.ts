@@ -1,1 +1,1 @@
-export const APP_NAME = 'GymSkills';
+export const APP_NAME = 'Salto';
