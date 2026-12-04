@@ -156,11 +156,6 @@ export const athleteSkill = pgTable(
 			.notNull()
 			.references(() => skill.id, { onDelete: 'cascade' }),
 		status: skillStatusEnum('status').notNull().default('not_started'),
-		/**
-		 * @deprecated Notes now live in `skill_log` (type 'note'); migration 0002 copied these
-		 * values there. Nothing reads or writes this column; drop it in a follow-up migration.
-		 */
-		note: text('note'),
 		masteredAt: timestamp('mastered_at'),
 		updatedAt: timestamp('updated_at').defaultNow().notNull(),
 		updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' })

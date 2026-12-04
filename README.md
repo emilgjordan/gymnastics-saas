@@ -1,4 +1,4 @@
-# GymSkills
+# Salto
 
 Skill tracking for gymnastics clubs. Gyms organise athletes into teams, coaches record which skills
 each athlete is **working on** or has **mastered**, and athletes log in to follow their own progress.
