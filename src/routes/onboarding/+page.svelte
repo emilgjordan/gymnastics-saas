@@ -32,18 +32,27 @@
 					required
 				/>
 			</div>
-			<label class="flex items-start gap-2 text-sm text-slate-700">
-				<input
-					type="checkbox"
-					name="template"
-					checked
-					class="mt-0.5 rounded border-slate-300 text-indigo-600"
-				/>
-				<span
-					>Start with the starter curriculum (Levels 1–5 across floor, beam, bars and vault). You
-					can edit it any time.</span
-				>
-			</label>
+			<fieldset>
+				<legend class="label">Start with</legend>
+				<div class="space-y-2">
+					{#each data.starters as p (p.key)}
+						<label class="flex items-start gap-2 text-sm text-slate-700">
+							<input
+								type="checkbox"
+								name="programs"
+								value={p.key}
+								checked={p.key === 'usag'}
+								class="mt-0.5 rounded border-slate-300 text-indigo-600"
+							/>
+							<span><span class="font-medium">{p.name}</span> · {p.blurb}</span>
+						</label>
+					{/each}
+				</div>
+				<p class="mt-2 text-xs text-slate-500">
+					Levels and basic skills across floor, beam, bars and vault. Pick any or none; you can edit
+					everything later.
+				</p>
+			</fieldset>
 			<button class="btn-primary w-full">Create gym</button>
 		</form>
 

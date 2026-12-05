@@ -10,7 +10,8 @@
  */
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from './db';
-import { apparatus, level, skill, skillLog, user, type Role } from './db/schema';
+import { apparatus, level, skill, skillLog, user, type Role, program } from './db/schema';
+import { levelLabelSql } from './levelLabel';
 import type { HistoryCursor, HistoryEntry, HistoryPage, HistoryType } from '$lib/history';
 
 export const NOTE_MAX = 2000;
@@ -61,13 +62,14 @@ export async function getHistory(
 			byName: user.name,
 			skillId: skill.id,
 			skillName: skill.name,
-			levelName: level.name,
+			levelName: levelLabelSql,
 			apparatusId: apparatus.id,
 			apparatusName: apparatus.name
 		})
 		.from(skillLog)
 		.innerJoin(skill, eq(skill.id, skillLog.skillId))
 		.innerJoin(level, eq(level.id, skill.levelId))
+		.innerJoin(program, eq(program.id, level.programId))
 		.innerJoin(apparatus, eq(apparatus.id, skill.apparatusId))
 		.leftJoin(user, eq(user.id, skillLog.byUserId))
 		.where(

@@ -15,7 +15,8 @@
 	// Gym curriculum (levels/events/existing skills) streams in from the layout and is
 	// reused across tab switches; the element table never waits for it.
 	const cur = latest(() => data.libraryCurriculum);
-	const levels = $derived(cur.value?.v.levels ?? []);
+	const programs = $derived(cur.value?.v.programs ?? []);
+	const allLevels = $derived(cur.value?.v.levels ?? []);
 	const events = $derived(cur.value?.v.events ?? []);
 	const existing = $derived(new Set(cur.value?.v.existingKeys ?? []));
 	const suggestedEventId = $derived(matchEvent(events, data.apparatus)?.id ?? null);
@@ -38,9 +39,17 @@
 	let group = $state('');
 	let values = $state<string[]>([]);
 	let selected = $state<string[]>([]);
+	let programChoice = $state<string | null>(null);
 	let levelChoice = $state<string | null>(null);
 	let eventChoice = $state<string | null>(null);
-	const levelId = $derived(levelChoice ?? levels[0]?.id ?? '');
+	// Program step only shows when the gym has more than one.
+	const programId = $derived(programChoice ?? allLevels[0]?.programId ?? programs[0]?.id ?? '');
+	const levels = $derived(allLevels.filter((l) => l.programId === programId));
+	const levelId = $derived(
+		(levelChoice && levels.some((l) => l.id === levelChoice) ? levelChoice : null) ??
+			levels[0]?.id ??
+			''
+	);
 	const eventId = $derived(eventChoice ?? suggestedEventId ?? 'new');
 
 	// reset filters/selection when switching apparatus
@@ -189,8 +198,18 @@
 		<span class="font-medium">{selected.length} selected — add to</span>
 		{#if !cur.value}
 			<Bone class="h-7 w-48 rounded-lg bg-indigo-400/60" />
-		{:else if levels.length}
+		{:else if allLevels.length}
+			{#if programs.length > 1}
+				<select
+					aria-label="Program"
+					bind:value={() => programId, (v) => (programChoice = v)}
+					class="input w-auto border-0 py-1 text-xs text-slate-900"
+				>
+					{#each programs as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+				</select>
+			{/if}
 			<select
+				aria-label="Level"
 				name="levelId"
 				bind:value={() => levelId, (v) => (levelChoice = v)}
 				class="input w-auto border-0 py-1 text-xs text-slate-900"

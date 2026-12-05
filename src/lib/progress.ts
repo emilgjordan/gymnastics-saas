@@ -36,3 +36,13 @@ export function summarize(statuses: SkillStatus[]): LevelProgress {
 
 export const isStatus = (v: unknown): v is SkillStatus =>
 	typeof v === 'string' && (statusOrder as string[]).includes(v);
+
+export type LevelRef = { id: string; name: string; programId: string };
+
+/** The level after `levelId` in the same program (levels are ordered within each program). */
+export function nextLevelOf<L extends LevelRef>(levels: L[], levelId: string | null | undefined) {
+	const cur = levels.find((l) => l.id === levelId);
+	if (!cur) return null;
+	const same = levels.filter((l) => l.programId === cur.programId);
+	return same[same.indexOf(cur) + 1] ?? null;
+}

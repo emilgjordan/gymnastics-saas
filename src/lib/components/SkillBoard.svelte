@@ -7,7 +7,8 @@
 	import { statusLabel, statusOrder, summarize, type SkillStatus } from '$lib/progress';
 	import { shortDate, type LatestNote } from '$lib/history';
 
-	type Lvl = { id: string; name: string };
+	type Lvl = { id: string; name: string; programId: string };
+	type Prog = { id: string; name: string };
 	type Ev = { id: string; name: string };
 	type Sk = {
 		id: string;
@@ -19,11 +20,12 @@
 	type St = { status: SkillStatus; masteredAt: Date | string | null };
 
 	let {
+		programs,
 		levels,
 		events,
 		skills,
 		statuses,
-		currentLevelId,
+		currentLevelIds,
 		editable = false,
 		onStatus,
 		latestNotes = {},
@@ -31,11 +33,13 @@
 		onHistory,
 		onNote
 	}: {
+		programs: Prog[];
 		levels: Lvl[];
 		events: Ev[];
 		skills: Sk[];
 		statuses: Record<string, St>;
-		currentLevelId: string | null;
+		/** The athlete's level in each program (programId -> levelId). */
+		currentLevelIds: Record<string, string>;
 		editable?: boolean;
 		/** Optimistic handler for status buttons; falls back to a plain reload when omitted. */
 		onStatus?: (skillId: string) => SubmitFunction;
@@ -49,8 +53,25 @@
 		onNote?: (skillId: string) => SubmitFunction;
 	} = $props();
 
+	// Program tabs only show with more than one program. Start on the first program the
+	// athlete has a level in, at that level.
 	// svelte-ignore state_referenced_locally
-	let selected = $state(currentLevelId ?? levels[0]?.id ?? null);
+	let selectedProgram = $state(
+		programs.find((p) => currentLevelIds[p.id])?.id ?? programs[0]?.id ?? null
+	);
+	// svelte-ignore state_referenced_locally
+	let selected = $state(
+		(selectedProgram && currentLevelIds[selectedProgram]) ||
+			levels.find((l) => l.programId === selectedProgram)?.id ||
+			null
+	);
+	const programLevels = $derived(levels.filter((l) => l.programId === selectedProgram));
+	const isCurrent = (id: string) => Object.values(currentLevelIds).includes(id);
+
+	function pickProgram(id: string) {
+		selectedProgram = id;
+		selected = currentLevelIds[id] ?? levels.find((l) => l.programId === id)?.id ?? null;
+	}
 	let filter = $state<'all' | SkillStatus>('all');
 	let editingNote = $state<string | null>(null);
 	/** Text of a note whose save failed, so it isn't lost. */
@@ -109,8 +130,21 @@
 {#if levels.length === 0}
 	<p class="muted">No levels have been set up yet.</p>
 {:else}
+	{#if programs.length > 1}
+		<div class="mb-3 inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-sm">
+			{#each programs as p (p.id)}
+				<button
+					type="button"
+					class="rounded-md px-3 py-1.5 font-medium {selectedProgram === p.id
+						? 'bg-white shadow-sm'
+						: 'text-slate-600'}"
+					onclick={() => pickProgram(p.id)}>{p.name}</button
+				>
+			{/each}
+		</div>
+	{/if}
 	<div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
-		{#each levels as l (l.id)}
+		{#each programLevels as l (l.id)}
 			{@const p = perLevel[l.id]}
 			<button
 				type="button"
@@ -122,7 +156,7 @@
 			>
 				<div class="flex items-center justify-between gap-2">
 					<span class="text-sm font-semibold">{l.name}</span>
-					{#if l.id === currentLevelId}
+					{#if isCurrent(l.id)}
 						<span
 							class="rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white uppercase"
 							>Current</span

@@ -5,6 +5,7 @@
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import FormError from '$lib/components/FormError.svelte';
 	import Empty from '$lib/components/Empty.svelte';
+	import LevelSelect from '$lib/components/groups/LevelSelect.svelte';
 	import { submit } from '$lib/forms';
 	import type { PageData } from './$types';
 
@@ -18,20 +19,29 @@
 	const namesPlaceholder = 'One athlete per line, e.g.\nEmma Johnson\nLiam Chen';
 
 	let q = $state('');
-	let teamFilter = $state(page.url.searchParams.get('team') ?? '');
+	let groupFilter = $state(page.url.searchParams.get('group') ?? '');
 	let levelFilter = $state(page.url.searchParams.get('level') ?? '');
 	let selected = $state<string[]>([]);
+	let bulkField = $state<'level' | 'addGroup' | 'removeGroup'>('level');
 
-	const teamName = $derived(Object.fromEntries(list.teams.map((t) => [t.id, t.name])));
+	// A gym with one program never sees the word: it gets a single "Level" column.
+	const multi = $derived(list.programs.length > 1);
+	const groupById = $derived(new Map(list.groups.map((g) => [g.id, g])));
 	const levelName = $derived(Object.fromEntries(list.levels.map((l) => [l.id, l.name])));
+	const classes = $derived(list.groups.filter((g) => g.kind === 'class'));
+	const teams = $derived(list.groups.filter((g) => g.kind === 'team'));
 
 	const filtered = $derived.by(() => {
 		const needle = q.trim().toLowerCase();
 		return list.athletes.filter(
 			(a) =>
 				(!needle || a.name.toLowerCase().includes(needle)) &&
-				(!teamFilter || (teamFilter === 'none' ? !a.teamId : a.teamId === teamFilter)) &&
-				(!levelFilter || (levelFilter === 'none' ? !a.levelId : a.levelId === levelFilter))
+				(!groupFilter ||
+					(groupFilter === 'none' ? !a.groupIds.length : a.groupIds.includes(groupFilter))) &&
+				(!levelFilter ||
+					(levelFilter === 'none'
+						? !Object.keys(a.levels).length
+						: Object.values(a.levels).includes(levelFilter)))
 		);
 	});
 	const allSelected = $derived(
@@ -42,6 +52,15 @@
 		selected = allSelected ? [] : filtered.map((a) => a.id);
 	}
 </script>
+
+{#snippet groupOptions()}
+	{#if classes.length}<optgroup label="Classes"
+			>{#each classes as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</optgroup
+		>{/if}
+	{#if teams.length}<optgroup label="Teams"
+			>{#each teams as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</optgroup
+		>{/if}
+{/snippet}
 
 {#if showAdd}
 	<form
@@ -68,23 +87,20 @@
 			<p class="mt-1 text-xs text-slate-500">Paste a list to add several at once.</p>
 		</div>
 		<div>
-			<label class="label" for="teamId">Team</label>
+			<label class="label" for="groupId">Class or team</label>
 			<select
 				class="input"
-				id="teamId"
-				name="teamId"
-				value={teamFilter && teamFilter !== 'none' ? teamFilter : ''}
+				id="groupId"
+				name="groupId"
+				value={groupFilter && groupFilter !== 'none' ? groupFilter : ''}
 			>
-				<option value="">No team</option>
-				{#each list.teams as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+				<option value="">None</option>
+				{@render groupOptions()}
 			</select>
 		</div>
 		<div>
 			<label class="label" for="levelId">Level</label>
-			<select class="input" id="levelId" name="levelId">
-				<option value="">No level</option>
-				{#each list.levels as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
-			</select>
+			<LevelSelect programs={list.programs} levels={list.levels} id="levelId" none="No level" />
 		</div>
 		<div>
 			<label class="label" for="birthYear"
@@ -98,15 +114,25 @@
 
 <div class="mt-6 flex flex-wrap gap-3">
 	<input class="input max-w-xs" placeholder="Search by name…" bind:value={q} type="search" />
-	<select class="input w-auto" bind:value={teamFilter}>
-		<option value="">All teams</option>
-		<option value="none">No team</option>
-		{#each list.teams as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
+	<select class="input w-auto" bind:value={groupFilter} aria-label="Filter by class or team">
+		<option value="">All classes & teams</option>
+		<option value="none">Not in any</option>
+		{@render groupOptions()}
 	</select>
-	<select class="input w-auto" bind:value={levelFilter}>
+	<select class="input w-auto" bind:value={levelFilter} aria-label="Filter by level">
 		<option value="">All levels</option>
 		<option value="none">No level</option>
-		{#each list.levels as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+		{#if multi}
+			{#each list.programs as p (p.id)}
+				<optgroup label={p.name}>
+					{#each list.levels.filter((l) => l.programId === p.id) as l (l.id)}<option value={l.id}
+							>{l.name}</option
+						>{/each}
+				</optgroup>
+			{/each}
+		{:else}
+			{#each list.levels as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
+		{/if}
 	</select>
 </div>
 
@@ -123,23 +149,56 @@
 		{#each selected as id (id)}<input type="hidden" name="ids" value={id} />{/each}
 		<span class="font-medium text-indigo-900">{selected.length} selected</span>
 		<span class="text-indigo-300">|</span>
-		<select name="field" class="input w-auto py-1 text-xs" id="bulk-field">
+		<select
+			name="field"
+			class="input w-auto py-1 text-xs"
+			id="bulk-field"
+			aria-label="Change"
+			bind:value={bulkField}
+		>
 			<option value="level">Set level</option>
-			<option value="team">Set team</option>
+			<option value="addGroup">Add to class or team</option>
+			<option value="removeGroup">Remove from class or team</option>
 		</select>
-		<select name="value" class="input w-auto py-1 text-xs">
-			<option value="">— none —</option>
-			<optgroup label="Levels"
-				>{#each list.levels as l (l.id)}<option value={l.id}>{l.name}</option>{/each}</optgroup
-			>
-			<optgroup label="Teams"
-				>{#each list.teams as t (t.id)}<option value={t.id}>{t.name}</option>{/each}</optgroup
-			>
-		</select>
+		{#key bulkField}
+			<select name="value" class="input w-auto py-1 text-xs" aria-label="Value" required>
+				{#if bulkField === 'level'}
+					{#each list.programs as p (p.id)}
+						<optgroup label={multi ? p.name : 'Levels'}>
+							{#each list.levels.filter((l) => l.programId === p.id) as l (l.id)}<option
+									value={l.id}>{l.name}</option
+								>{/each}
+							<option value="none:{p.id}">— no level{multi ? ` in ${p.name}` : ''} —</option>
+						</optgroup>
+					{/each}
+				{:else}
+					{@render groupOptions()}
+				{/if}
+			</select>
+		{/key}
 		<button class="btn-primary btn-sm">Apply</button>
 		<button type="button" class="btn-ghost btn-sm" onclick={() => (selected = [])}>Clear</button>
 	</form>
 {/if}
+
+{#snippet levelCell(a: List['athletes'][number], programId: string)}
+	{@const lid = a.levels[programId]}
+	{@const p = a.progress[programId]}
+	{#if lid && p}
+		<p class="text-xs text-slate-600">{levelName[lid]}</p>
+		<div class="mt-1 flex items-center gap-2">
+			<div class="flex-1">
+				<ProgressBar size="sm" mastered={p.mastered} working={p.working} total={p.total} />
+			</div>
+			<span class="w-9 text-right text-xs text-slate-500">{p.percent}%</span>
+		</div>
+		{#if p.readyToMoveUp}<p class="mt-0.5 text-xs font-medium text-emerald-700">
+				Ready for {p.nextLevel?.name}
+			</p>{/if}
+	{:else}
+		<span class="text-xs text-slate-400">—</span>
+	{/if}
+{/snippet}
 
 <div class="mt-4">
 	{#if list.athletes.length === 0}
@@ -161,9 +220,10 @@
 							/></th
 						>
 						<th class="px-4 py-2.5">Name</th>
-						<th class="px-4 py-2.5">Team</th>
-						<th class="px-4 py-2.5">Level</th>
-						<th class="min-w-44 px-4 py-2.5">Level progress</th>
+						<th class="px-4 py-2.5">Classes & teams</th>
+						{#each list.programs as p (p.id)}
+							<th class="min-w-44 px-4 py-2.5">{multi ? p.name : 'Level'}</th>
+						{/each}
 						<th class="px-4 py-2.5">Login</th>
 					</tr>
 				</thead>
@@ -182,30 +242,24 @@
 							<td class="px-4 py-2.5 font-medium"
 								><a href="{base}/athletes/{a.id}" class="hover:text-indigo-600">{a.name}</a></td
 							>
-							<td class="px-4 py-2.5 text-slate-600">{a.teamId ? teamName[a.teamId] : '—'}</td>
-							<td class="px-4 py-2.5 text-slate-600">{a.levelId ? levelName[a.levelId] : '—'}</td>
 							<td class="px-4 py-2.5">
-								{#if a.progress}
-									<div class="flex items-center gap-2">
-										<div class="flex-1">
-											<ProgressBar
-												size="sm"
-												mastered={a.progress.mastered}
-												working={a.progress.working}
-												total={a.progress.total}
-											/>
-										</div>
-										<span class="w-9 text-right text-xs text-slate-500">{a.progress.percent}%</span>
-									</div>
-									{#if a.progress.readyToMoveUp}<p
-											class="mt-0.5 text-xs font-medium text-emerald-700"
-										>
-											Ready for {a.progress.nextLevel?.name}
-										</p>{/if}
-								{:else}
-									<span class="text-xs text-slate-400">No level</span>
-								{/if}
+								<div class="flex max-w-64 flex-wrap gap-1">
+									{#each a.groupIds as gid (gid)}
+										{@const g = groupById.get(gid)}
+										{#if g}<a
+												href="{base}/{g.kind === 'class' ? 'classes' : 'teams'}/{g.id}"
+												class="rounded-full px-2 py-0.5 text-xs {g.kind === 'class'
+													? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200'
+													: 'bg-slate-100 text-slate-700'} ring-inset hover:underline">{g.name}</a
+											>{/if}
+									{:else}
+										<span class="text-xs text-slate-400">—</span>
+									{/each}
+								</div>
 							</td>
+							{#each list.programs as p (p.id)}
+								<td class="px-4 py-2.5">{@render levelCell(a, p.id)}</td>
+							{/each}
 							<td class="px-4 py-2.5 text-xs"
 								>{#if a.hasLogin}<span class="text-emerald-700">Active</span>{:else}<span
 										class="text-slate-400">Not invited</span
@@ -214,7 +268,7 @@
 						</tr>
 					{:else}
 						<tr
-							><td colspan="6" class="px-4 py-8 text-center text-slate-500"
+							><td colspan={4 + list.programs.length} class="px-4 py-8 text-center text-slate-500"
 								>No athletes match these filters.</td
 							></tr
 						>

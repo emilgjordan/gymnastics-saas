@@ -6,7 +6,8 @@
 import { error, fail, json, type RequestEvent } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { db } from './db';
-import { apparatus, athleteSkill, level, skill } from './db/schema';
+import { apparatus, athleteSkill, level, skill, program } from './db/schema';
+import { levelLabelSql } from './levelLabel';
 import { ownAthlete, staffAthlete } from './guards';
 import { recordSkillUpdate } from './athletes';
 import {
@@ -41,11 +42,12 @@ export async function skillInGym(gymId: string, skillId: string) {
 			id: skill.id,
 			name: skill.name,
 			description: skill.description,
-			levelName: level.name,
+			levelName: levelLabelSql,
 			apparatusName: apparatus.name
 		})
 		.from(skill)
 		.innerJoin(level, eq(level.id, skill.levelId))
+		.innerJoin(program, eq(program.id, level.programId))
 		.innerJoin(apparatus, eq(apparatus.id, skill.apparatusId))
 		.where(and(eq(skill.id, skillId), eq(skill.gymId, gymId)))
 		.limit(1);

@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { apparatus, level, skill } from '$lib/server/db/schema';
+import { apparatus, level, program, skill } from '$lib/server/db/schema';
 import { getCurriculum } from '$lib/server/athletes';
 import { owner } from '$lib/server/guards';
 import { str } from '$lib/server/util';
@@ -11,25 +11,28 @@ export const load: PageServerLoad = ({ params }) => ({
 	curriculum: getCurriculum(params.gymId)
 });
 
-const kinds = { level, event: apparatus, skill } as const;
+const kinds = { program, level, event: apparatus, skill } as const;
 type Kind = keyof typeof kinds;
+type Row = { id: string; levelId?: string; apparatusId?: string; programId?: string };
 
 function kindOf(form: FormData): Kind {
 	const k = str(form, 'kind');
-	if (k === 'level' || k === 'event' || k === 'skill') return k;
+	if (k === 'program' || k === 'level' || k === 'event' || k === 'skill') return k;
 	error(400, 'Invalid kind');
 }
 
-async function siblings(
-	gymId: string,
-	kind: Kind,
-	row?: { levelId?: string; apparatusId?: string }
-) {
+async function siblings(gymId: string, kind: Kind, row?: Omit<Row, 'id'>) {
+	if (kind === 'program')
+		return db
+			.select({ id: program.id })
+			.from(program)
+			.where(eq(program.gymId, gymId))
+			.orderBy(asc(program.sortOrder), asc(program.name));
 	if (kind === 'level')
 		return db
 			.select({ id: level.id })
 			.from(level)
-			.where(eq(level.gymId, gymId))
+			.where(and(eq(level.gymId, gymId), eq(level.programId, row!.programId!)))
 			.orderBy(asc(level.sortOrder), asc(level.name));
 	if (kind === 'event')
 		return db
@@ -57,7 +60,7 @@ async function getRow(gymId: string, kind: Kind, id: string) {
 		.from(t)
 		.where(and(eq(t.id, id), eq(t.gymId, gymId)));
 	if (!r) error(404, 'Not found');
-	return r as { id: string; levelId?: string; apparatusId?: string };
+	return r as Row;
 }
 
 async function setOrder(kind: Kind, ids: string[]) {
@@ -101,6 +104,17 @@ export const actions: Actions = {
 				description: str(form, 'description') || null,
 				sortOrder: n
 			});
+		} else if (kind === 'level') {
+			const programs = await db
+				.select({ id: program.id })
+				.from(program)
+				.where(eq(program.gymId, gymId));
+			// The program is implicit in a one-program gym.
+			const programId = str(form, 'programId') || (programs.length === 1 ? programs[0].id : '');
+			if (!programs.some((p) => p.id === programId))
+				return fail(400, { message: 'Choose where to add the level' });
+			const n = (await siblings(gymId, 'level', { programId })).length;
+			await db.insert(level).values({ gymId, programId, name, sortOrder: n });
 		} else {
 			const n = (await siblings(gymId, kind)).length;
 			await db.insert(kinds[kind]).values({ gymId, name, sortOrder: n });
@@ -153,6 +167,17 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const kind = kindOf(form);
 		const row = await getRow(gymId, kind, str(form, 'id'));
+		if (kind === 'program') {
+			// Deleting a program would take its levels and all progress on them with it.
+			const [anyLevel] = await db
+				.select({ id: level.id })
+				.from(level)
+				.where(eq(level.programId, row.id))
+				.limit(1);
+			if (anyLevel) return fail(400, { message: 'Delete its levels first' });
+			const all = await siblings(gymId, 'program');
+			if (all.length <= 1) return fail(400, { message: 'A gym needs at least one' });
+		}
 		await db.delete(kinds[kind]).where(eq(kinds[kind].id, row.id));
 	}
 };

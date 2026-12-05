@@ -1,15 +1,31 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from './db';
-import { apparatus, athlete, athleteSkill, level, skill, skillLog } from './db/schema';
-import { summarize, type SkillStatus } from '$lib/progress';
+import {
+	apparatus,
+	athlete,
+	athleteLevel,
+	athleteSkill,
+	groupMember,
+	level,
+	program,
+	skill,
+	skillLog
+} from './db/schema';
+import { nextLevelOf, summarize, type SkillStatus } from '$lib/progress';
 
 export async function getCurriculum(gymId: string) {
-	const [levels, events, skills] = await Promise.all([
+	const [programs, lvls, events, skills] = await Promise.all([
 		db
-			.select({ id: level.id, name: level.name })
+			.select({ id: program.id, name: program.name })
+			.from(program)
+			.where(eq(program.gymId, gymId))
+			.orderBy(asc(program.sortOrder), asc(program.name)),
+		db
+			.select({ id: level.id, name: level.name, programId: level.programId })
 			.from(level)
+			.innerJoin(program, eq(program.id, level.programId))
 			.where(eq(level.gymId, gymId))
-			.orderBy(asc(level.sortOrder), asc(level.name)),
+			.orderBy(asc(program.sortOrder), asc(program.name), asc(level.sortOrder), asc(level.name)),
 		db
 			.select({ id: apparatus.id, name: apparatus.name })
 			.from(apparatus)
@@ -27,7 +43,14 @@ export async function getCurriculum(gymId: string) {
 			.where(eq(skill.gymId, gymId))
 			.orderBy(asc(skill.sortOrder), asc(skill.name))
 	]);
-	return { levels, events, skills };
+	// A gym with one program never sees the word: its levels are labelled by name alone.
+	const multi = programs.length > 1;
+	const programName = Object.fromEntries(programs.map((p) => [p.id, p.name]));
+	const levels = lvls.map((l) => ({
+		...l,
+		label: multi ? `${programName[l.programId]} · ${l.name}` : l.name
+	}));
+	return { programs, levels, events, skills };
 }
 
 export type Curriculum = Awaited<ReturnType<typeof getCurriculum>>;
@@ -65,37 +88,150 @@ export async function getStatusesFor(athleteIds: string[]) {
 }
 
 /**
- * Same as getStatusesFor, but scoped by gym (and optionally team) via a join, so it
- * can run in parallel with the athlete query instead of waiting for its ids.
+ * Same as getStatusesFor, but scoped by gym (and optionally a group's current members) via a
+ * join, so it can run in parallel with the athlete query instead of waiting for its ids.
  */
-export async function getStatusesForGym(gymId: string, opts: { teamId?: string } = {}) {
-	const rows = await db
+export async function getStatusesForGym(gymId: string, opts: { groupId?: string } = {}) {
+	const base = db
 		.select({
 			athleteId: athleteSkill.athleteId,
 			skillId: athleteSkill.skillId,
 			status: athleteSkill.status
 		})
 		.from(athleteSkill)
-		.innerJoin(athlete, eq(athlete.id, athleteSkill.athleteId))
-		.where(
-			and(eq(athlete.gymId, gymId), opts.teamId ? eq(athlete.teamId, opts.teamId) : undefined)
-		);
+		.innerJoin(athlete, eq(athlete.id, athleteSkill.athleteId));
+	const rows = opts.groupId
+		? await base
+				.innerJoin(
+					groupMember,
+					and(
+						eq(groupMember.athleteId, athlete.id),
+						eq(groupMember.groupId, opts.groupId),
+						isNull(groupMember.leftOn)
+					)
+				)
+				.where(eq(athlete.gymId, gymId))
+		: await base.where(eq(athlete.gymId, gymId));
 	return toStatusMap(rows);
 }
 
-/** Progress of each athlete through their *current* level, plus the next level. */
+/** athleteId -> (programId -> levelId), for the whole gym or some of its athletes. */
+export async function getAthleteLevels(gymId: string, athleteIds?: string[]) {
+	if (athleteIds && !athleteIds.length) return new Map<string, Record<string, string>>();
+	const rows = await db
+		.select({
+			athleteId: athleteLevel.athleteId,
+			programId: athleteLevel.programId,
+			levelId: athleteLevel.levelId
+		})
+		.from(athleteLevel)
+		.innerJoin(athlete, eq(athlete.id, athleteLevel.athleteId))
+		.where(
+			and(
+				eq(athlete.gymId, gymId),
+				athleteIds ? inArray(athleteLevel.athleteId, athleteIds) : undefined
+			)
+		);
+	const map = new Map<string, Record<string, string>>();
+	for (const r of rows) {
+		let m = map.get(r.athleteId);
+		if (!m) map.set(r.athleteId, (m = {}));
+		m[r.programId] = r.levelId;
+	}
+	return map;
+}
+
+export type AthleteLevels = Awaited<ReturnType<typeof getAthleteLevels>>;
+
+/**
+ * Set (or clear, with levelId null) the level of some athletes in one program.
+ * Athletes, program and level are all checked against the gym in the WHERE clauses.
+ * Returns false when the program or level isn't in this gym.
+ */
+export async function setAthleteLevel(opts: {
+	gymId: string;
+	athleteIds: string[];
+	programId: string;
+	levelId: string | null;
+}) {
+	const { gymId, programId, levelId } = opts;
+	if (!opts.athleteIds.length) return true;
+	const [p] = await db
+		.select({ id: program.id })
+		.from(program)
+		.where(and(eq(program.id, programId), eq(program.gymId, gymId)));
+	if (!p) return false;
+	if (levelId) {
+		const [l] = await db
+			.select({ id: level.id })
+			.from(level)
+			.where(and(eq(level.id, levelId), eq(level.programId, programId), eq(level.gymId, gymId)));
+		if (!l) return false;
+	}
+	const ids = (
+		await db
+			.select({ id: athlete.id })
+			.from(athlete)
+			.where(and(eq(athlete.gymId, gymId), inArray(athlete.id, opts.athleteIds)))
+	).map((r) => r.id);
+	if (!ids.length) return true;
+	if (levelId) {
+		await db
+			.insert(athleteLevel)
+			.values(ids.map((athleteId) => ({ athleteId, programId, levelId })))
+			.onConflictDoUpdate({
+				target: [athleteLevel.athleteId, athleteLevel.programId],
+				set: { levelId }
+			});
+	} else {
+		await db
+			.delete(athleteLevel)
+			.where(and(eq(athleteLevel.programId, programId), inArray(athleteLevel.athleteId, ids)));
+	}
+	return true;
+}
+
+/** Move one athlete to the next level in a program. Returns the new level, or null. */
+export async function moveUp(gymId: string, athleteId: string, programId: string) {
+	const [cur, curriculum] = await Promise.all([
+		getAthleteLevels(gymId, [athleteId]),
+		getCurriculum(gymId)
+	]);
+	const next = nextLevelOf(curriculum.levels, cur.get(athleteId)?.[programId]);
+	if (!next) return null;
+	await setAthleteLevel({ gymId, athleteIds: [athleteId], programId, levelId: next.id });
+	return next;
+}
+
+/** Progress of an athlete through one level (their level in some program), plus the next level. */
 export function levelProgressFor(
-	ath: { id: string; levelId: string | null },
+	athleteId: string,
+	levelId: string | null | undefined,
 	curriculum: Curriculum,
 	statuses: Map<string, Map<string, SkillStatus>>
 ) {
-	if (!ath.levelId) return null;
-	const skills = curriculum.skills.filter((s) => s.levelId === ath.levelId);
-	const st = statuses.get(ath.id);
+	if (!levelId) return null;
+	const skills = curriculum.skills.filter((s) => s.levelId === levelId);
+	const st = statuses.get(athleteId);
 	const progress = summarize(skills.map((s) => st?.get(s.id) ?? 'not_started'));
-	const idx = curriculum.levels.findIndex((l) => l.id === ath.levelId);
-	const nextLevel = idx >= 0 ? (curriculum.levels[idx + 1] ?? null) : null;
+	const nextLevel = nextLevelOf(curriculum.levels, levelId);
 	return { ...progress, nextLevel, readyToMoveUp: progress.complete && nextLevel !== null };
+}
+
+/**
+ * The program a group's progress is measured in for one athlete: the group's own program when
+ * it has a level, otherwise the athlete's first program (by order) where they have a level.
+ */
+export function programFor(
+	groupLevelId: string | null,
+	athleteLevels: Record<string, string> | undefined,
+	curriculum: Curriculum
+) {
+	if (groupLevelId) {
+		const l = curriculum.levels.find((x) => x.id === groupLevelId);
+		if (l) return l.programId;
+	}
+	return curriculum.programs.find((p) => athleteLevels?.[p.id])?.id ?? null;
 }
 
 export async function getAthleteInGym(gymId: string, athleteId: string) {

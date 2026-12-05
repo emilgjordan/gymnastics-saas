@@ -6,10 +6,14 @@
 	import SkillHistoryDrawer from '$lib/components/history/SkillHistoryDrawer.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import { summarize } from '$lib/progress';
+	import { formatMeeting } from '$lib/schedule';
 	import type { PageData } from './$types';
 
 	let { me }: { me: Awaited<PageData['me']> } = $props();
 	const c = $derived(me.curriculum);
+	const multi = $derived(c.programs.length > 1);
+	const levelById = $derived(new Map(c.levels.map((l) => [l.id, l])));
+	const programName = $derived(Object.fromEntries(c.programs.map((p) => [p.id, p.name])));
 	const base = (athleteId: string) => `/g/${page.params.gymId}/me/${athleteId}`;
 
 	function openHistory(athleteId: string) {
@@ -32,36 +36,77 @@
 {/if}
 
 {#each me.profiles as p (p.athlete.id)}
-	{@const lvl = c.levels.find((l) => l.id === p.athlete.levelId)}
-	{@const lvlSkills = c.skills.filter((s) => s.levelId === p.athlete.levelId)}
-	{@const prog = summarize(lvlSkills.map((s) => p.statuses[s.id]?.status ?? 'not_started'))}
-	{@const working = lvlSkills.filter((s) => p.statuses[s.id]?.status === 'working')}
+	{@const cards = c.programs
+		.filter((pr) => p.levels[pr.id])
+		.map((pr) => {
+			const lvl = levelById.get(p.levels[pr.id])!;
+			const lvlSkills = c.skills.filter((s) => s.levelId === lvl.id);
+			return {
+				programId: pr.id,
+				title: multi ? `${programName[pr.id]} · ${lvl.name}` : lvl.name,
+				prog: summarize(lvlSkills.map((s) => p.statuses[s.id]?.status ?? 'not_started')),
+				working: lvlSkills.filter((s) => p.statuses[s.id]?.status === 'working')
+			};
+		})}
+	{@const working = cards.flatMap((x) => x.working)}
 	{@const totalMastered = Object.values(p.statuses).filter((s) => s.status === 'mastered').length}
 	<div class="mb-12">
 		<h1 class="page-title">Hi, {p.athlete.name.split(' ')[0]}! 👋</h1>
 		<p class="mt-1 muted">
-			{p.athlete.teamName ?? 'No team'} · {lvl?.name ?? 'No level assigned yet'}
+			{cards.length ? cards.map((x) => x.title).join(' · ') : 'No level assigned yet'}
 		</p>
 
+		{#if p.groups.length}
+			<section class="mt-6 card">
+				<h2 class="border-b border-slate-100 px-5 py-3 font-semibold">My classes & teams</h2>
+				<ul class="divide-y divide-slate-100">
+					{#each p.groups as g (g.id)}
+						<li
+							class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
+						>
+							<div>
+								<p class="font-medium">{g.name}</p>
+								<p class="text-xs text-slate-500">
+									{g.kind === 'class' ? 'Class' : 'Team'}{g.levelId && levelById.get(g.levelId)
+										? ` · ${levelById.get(g.levelId)?.label}`
+										: ''}{g.coaches.length ? ` · Coach ${g.coaches.join(', ')}` : ''}
+								</p>
+							</div>
+							<p class="text-slate-700">
+								{g.meetings.length ? g.meetings.map(formatMeeting).join(', ') : ''}
+							</p>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
 		<div class="mt-6 grid gap-4 md:grid-cols-3">
-			<div class="card p-5 md:col-span-2">
-				<p class="text-xs font-medium text-slate-500">Progress in {lvl?.name ?? 'your level'}</p>
-				<p class="mt-1 text-3xl font-semibold">{prog.percent}%</p>
-				<div class="mt-3">
-					<ProgressBar mastered={prog.mastered} working={prog.working} total={prog.total} />
-				</div>
-				<p class="mt-2 text-sm text-slate-600">
-					{prog.mastered} mastered · {prog.working} working on · {prog.total -
-						prog.mastered -
-						prog.working} to go
-				</p>
-				{#if prog.complete}
-					<p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-						🎉 You've mastered every skill in this level! Talk to your coach about moving up.
+			{#each cards as x (x.programId)}
+				{@const prog = x.prog}
+				<div class="card p-5 md:col-span-2">
+					<p class="text-xs font-medium text-slate-500">Progress in {x.title}</p>
+					<p class="mt-1 text-3xl font-semibold">{prog.percent}%</p>
+					<div class="mt-3">
+						<ProgressBar mastered={prog.mastered} working={prog.working} total={prog.total} />
+					</div>
+					<p class="mt-2 text-sm text-slate-600">
+						{prog.mastered} mastered · {prog.working} working on · {prog.total -
+							prog.mastered -
+							prog.working} to go
 					</p>
-				{/if}
-			</div>
-			<div class="card p-5">
+					{#if prog.complete}
+						<p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+							🎉 You've mastered every skill in this level! Talk to your coach about moving up.
+						</p>
+					{/if}
+				</div>
+			{:else}
+				<div class="card p-5 md:col-span-2">
+					<p class="text-sm text-slate-600">Your coach hasn't set your level yet.</p>
+				</div>
+			{/each}
+			<div class="card p-5 md:col-start-3 md:row-start-1">
 				<p class="text-xs font-medium text-slate-500">Skills mastered (all levels)</p>
 				<p class="mt-1 text-3xl font-semibold">{totalMastered}</p>
 			</div>
@@ -86,11 +131,12 @@
 
 		<h2 class="mt-8 mb-3 font-semibold">All skills</h2>
 		<SkillBoard
+			programs={c.programs}
 			levels={c.levels}
 			events={c.events}
 			skills={c.skills}
 			statuses={p.statuses}
-			currentLevelId={p.athlete.levelId}
+			currentLevelIds={p.levels}
 			latestNotes={p.latestNotes}
 			historyHref={(skillId) => `${base(p.athlete.id)}/skills/${skillId}`}
 			onHistory={openHistory(p.athlete.id)}

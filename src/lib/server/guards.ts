@@ -41,7 +41,7 @@ export async function ownAthlete(event: RequestEvent, athleteId: string, staffPa
 	if (m.role !== 'student') redirect(303, `/g/${gymId}/athletes/${athleteId}${staffPath}`);
 	const userId = event.locals.user!.id;
 	const [a] = await db
-		.select({ id: athlete.id, name: athlete.name, levelId: athlete.levelId })
+		.select({ id: athlete.id, name: athlete.name })
 		.from(athlete)
 		.where(and(eq(athlete.id, athleteId), eq(athlete.gymId, gymId), eq(athlete.userId, userId)))
 		.limit(1);
