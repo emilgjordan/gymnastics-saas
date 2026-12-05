@@ -8,7 +8,12 @@ import {
 	uniqueIndex,
 	index,
 	check,
-	bigint
+	bigint,
+	smallint,
+	date,
+	time,
+	unique,
+	foreignKey
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 import { user } from './auth.schema';
@@ -21,6 +26,7 @@ const createdAt = () => timestamp('created_at').defaultNow().notNull();
 
 export const roleEnum = pgEnum('member_role', ['owner', 'coach', 'student']);
 export const skillStatusEnum = pgEnum('skill_status', ['not_started', 'working', 'mastered']);
+export const groupKindEnum = pgEnum('group_kind', ['team', 'class']);
 
 /** Kinds of entry on a skill's history timeline. Add 'video' here in phase 2. */
 export const skillEventTypeEnum = pgEnum('skill_event_type', ['status_change', 'note']);
@@ -28,6 +34,7 @@ export const skillEventTypeEnum = pgEnum('skill_event_type', ['status_change', '
 export type Role = (typeof roleEnum.enumValues)[number];
 export type SkillEventType = (typeof skillEventTypeEnum.enumValues)[number];
 export type SkillStatus = (typeof skillStatusEnum.enumValues)[number];
+export type GroupKind = (typeof groupKindEnum.enumValues)[number];
 
 export const gym = pgTable('gym', {
 	id: id(),
@@ -54,8 +61,9 @@ export const member = pgTable(
 	]
 );
 
-export const level = pgTable(
-	'level',
+/** A program is one ladder of levels (e.g. Rec gymnastics, Tumbling, USAG Levels, Xcel). */
+export const program = pgTable(
+	'program',
 	{
 		id: id(),
 		gymId: text('gym_id')
@@ -64,7 +72,29 @@ export const level = pgTable(
 		name: text('name').notNull(),
 		sortOrder: integer('sort_order').notNull().default(0)
 	},
-	(t) => [index('level_gym_idx').on(t.gymId)]
+	(t) => [index('program_gym_idx').on(t.gymId)]
+);
+
+/** One rung of a program's ladder. sortOrder is within the program; "next level" = next in it. */
+export const level = pgTable(
+	'level',
+	{
+		id: id(),
+		gymId: text('gym_id')
+			.notNull()
+			.references(() => gym.id, { onDelete: 'cascade' }),
+		programId: text('program_id')
+			.notNull()
+			.references(() => program.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		sortOrder: integer('sort_order').notNull().default(0)
+	},
+	(t) => [
+		index('level_gym_idx').on(t.gymId),
+		index('level_program_idx').on(t.programId),
+		// Target of athlete_level's composite FK: a child's level must be in that program.
+		unique('level_id_program_unique').on(t.id, t.programId)
+	]
 );
 
 export const apparatus = pgTable(
@@ -100,6 +130,7 @@ export const skill = pgTable(
 	(t) => [index('skill_gym_idx').on(t.gymId), index('skill_level_idx').on(t.levelId)]
 );
 
+/** @deprecated Replaced by `group` (kind 'team', same ids). Dropped in a follow-up migration. */
 export const team = pgTable(
 	'team',
 	{
@@ -114,6 +145,7 @@ export const team = pgTable(
 	(t) => [index('team_gym_idx').on(t.gymId)]
 );
 
+/** @deprecated Replaced by `groupCoach`. Dropped in a follow-up migration. */
 export const teamCoach = pgTable(
 	'team_coach',
 	{
@@ -136,7 +168,9 @@ export const athlete = pgTable(
 			.references(() => gym.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		birthYear: integer('birth_year'),
+		/** @deprecated Replaced by `groupMember`. Dropped in a follow-up migration. */
 		teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
+		/** @deprecated Replaced by `athleteLevel`. Dropped in a follow-up migration. */
 		levelId: text('level_id').references(() => level.id, { onDelete: 'set null' }),
 		/** Login linked to this athlete once they accept an invite. */
 		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
@@ -144,6 +178,109 @@ export const athlete = pgTable(
 		createdAt: createdAt()
 	},
 	(t) => [index('athlete_gym_idx').on(t.gymId), index('athlete_user_idx').on(t.userId)]
+);
+
+/** A child's current level in one program (at most one per program). */
+export const athleteLevel = pgTable(
+	'athlete_level',
+	{
+		athleteId: text('athlete_id')
+			.notNull()
+			.references(() => athlete.id, { onDelete: 'cascade' }),
+		programId: text('program_id')
+			.notNull()
+			.references(() => program.id, { onDelete: 'cascade' }),
+		levelId: text('level_id').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.athleteId, t.programId] }),
+		index('athlete_level_level_idx').on(t.levelId),
+		foreignKey({
+			name: 'athlete_level_level_program_fk',
+			columns: [t.levelId, t.programId],
+			foreignColumns: [level.id, level.programId]
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * A team or a class: kids training together with coaches (and, for classes, meeting times).
+ * A class has a level (its default skill grid); for teams it's optional.
+ * Archived groups are hidden from lists; their members got a leftOn date when archived.
+ */
+export const group = pgTable(
+	'gym_group',
+	{
+		id: id(),
+		gymId: text('gym_id')
+			.notNull()
+			.references(() => gym.id, { onDelete: 'cascade' }),
+		kind: groupKindEnum('kind').notNull(),
+		name: text('name').notNull(),
+		description: text('description'),
+		levelId: text('level_id').references(() => level.id, { onDelete: 'set null' }),
+		minAge: smallint('min_age'),
+		maxAge: smallint('max_age'),
+		archivedAt: timestamp('archived_at'),
+		createdAt: createdAt()
+	},
+	(t) => [index('gym_group_gym_kind_idx').on(t.gymId, t.kind)]
+);
+
+/** Weekly meeting slot. weekday is ISO: 1 = Monday … 7 = Sunday. */
+export const groupMeeting = pgTable(
+	'group_meeting',
+	{
+		id: id(),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => group.id, { onDelete: 'cascade' }),
+		weekday: smallint('weekday').notNull(),
+		startTime: time('start_time').notNull(),
+		durationMinutes: integer('duration_minutes').notNull()
+	},
+	(t) => [
+		index('group_meeting_group_idx').on(t.groupId),
+		check('group_meeting_weekday_check', sql`${t.weekday} between 1 and 7`),
+		check('group_meeting_duration_check', sql`${t.durationMinutes} > 0`)
+	]
+);
+
+/** Roster history: rows are never deleted. Current members have leftOn = null. */
+export const groupMember = pgTable(
+	'group_member',
+	{
+		id: id(),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => group.id, { onDelete: 'cascade' }),
+		athleteId: text('athlete_id')
+			.notNull()
+			.references(() => athlete.id, { onDelete: 'cascade' }),
+		joinedOn: date('joined_on')
+			.notNull()
+			.default(sql`current_date`),
+		leftOn: date('left_on')
+	},
+	(t) => [
+		uniqueIndex('group_member_current_idx')
+			.on(t.groupId, t.athleteId)
+			.where(sql`${t.leftOn} is null`),
+		index('group_member_athlete_idx').on(t.athleteId)
+	]
+);
+
+export const groupCoach = pgTable(
+	'group_coach',
+	{
+		groupId: text('group_id')
+			.notNull()
+			.references(() => group.id, { onDelete: 'cascade' }),
+		memberId: text('member_id')
+			.notNull()
+			.references(() => member.id, { onDelete: 'cascade' })
+	},
+	(t) => [primaryKey({ columns: [t.groupId, t.memberId] })]
 );
 
 export const athleteSkill = pgTable(
@@ -226,21 +363,28 @@ export const invite = pgTable(
 
 export const gymRelations = relations(gym, ({ many }) => ({
 	members: many(member),
+	programs: many(program),
 	levels: many(level),
 	apparatus: many(apparatus),
 	skills: many(skill),
-	teams: many(team),
+	groups: many(group),
 	athletes: many(athlete)
+}));
+
+export const programRelations = relations(program, ({ one, many }) => ({
+	gym: one(gym, { fields: [program.gymId], references: [gym.id] }),
+	levels: many(level)
 }));
 
 export const memberRelations = relations(member, ({ one, many }) => ({
 	gym: one(gym, { fields: [member.gymId], references: [gym.id] }),
 	user: one(user, { fields: [member.userId], references: [user.id] }),
-	teams: many(teamCoach)
+	groups: many(groupCoach)
 }));
 
 export const levelRelations = relations(level, ({ one, many }) => ({
 	gym: one(gym, { fields: [level.gymId], references: [gym.id] }),
+	program: one(program, { fields: [level.programId], references: [program.id] }),
 	skills: many(skill)
 }));
 
@@ -255,23 +399,40 @@ export const skillRelations = relations(skill, ({ one }) => ({
 	apparatus: one(apparatus, { fields: [skill.apparatusId], references: [apparatus.id] })
 }));
 
-export const teamRelations = relations(team, ({ one, many }) => ({
-	gym: one(gym, { fields: [team.gymId], references: [gym.id] }),
-	coaches: many(teamCoach),
-	athletes: many(athlete)
+export const groupRelations = relations(group, ({ one, many }) => ({
+	gym: one(gym, { fields: [group.gymId], references: [gym.id] }),
+	level: one(level, { fields: [group.levelId], references: [level.id] }),
+	coaches: many(groupCoach),
+	members: many(groupMember),
+	meetings: many(groupMeeting)
 }));
 
-export const teamCoachRelations = relations(teamCoach, ({ one }) => ({
-	team: one(team, { fields: [teamCoach.teamId], references: [team.id] }),
-	member: one(member, { fields: [teamCoach.memberId], references: [member.id] })
+export const groupCoachRelations = relations(groupCoach, ({ one }) => ({
+	group: one(group, { fields: [groupCoach.groupId], references: [group.id] }),
+	member: one(member, { fields: [groupCoach.memberId], references: [member.id] })
+}));
+
+export const groupMemberRelations = relations(groupMember, ({ one }) => ({
+	group: one(group, { fields: [groupMember.groupId], references: [group.id] }),
+	athlete: one(athlete, { fields: [groupMember.athleteId], references: [athlete.id] })
+}));
+
+export const groupMeetingRelations = relations(groupMeeting, ({ one }) => ({
+	group: one(group, { fields: [groupMeeting.groupId], references: [group.id] })
+}));
+
+export const athleteLevelRelations = relations(athleteLevel, ({ one }) => ({
+	athlete: one(athlete, { fields: [athleteLevel.athleteId], references: [athlete.id] }),
+	program: one(program, { fields: [athleteLevel.programId], references: [program.id] }),
+	level: one(level, { fields: [athleteLevel.levelId], references: [level.id] })
 }));
 
 export const athleteRelations = relations(athlete, ({ one, many }) => ({
 	gym: one(gym, { fields: [athlete.gymId], references: [gym.id] }),
-	team: one(team, { fields: [athlete.teamId], references: [team.id] }),
-	level: one(level, { fields: [athlete.levelId], references: [level.id] }),
 	user: one(user, { fields: [athlete.userId], references: [user.id] }),
-	skills: many(athleteSkill)
+	skills: many(athleteSkill),
+	levels: many(athleteLevel),
+	groups: many(groupMember)
 }));
 
 export const athleteSkillRelations = relations(athleteSkill, ({ one }) => ({

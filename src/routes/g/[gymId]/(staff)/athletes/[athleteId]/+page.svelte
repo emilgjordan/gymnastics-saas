@@ -18,11 +18,17 @@
 	<div>
 		<h1 class="page-title">{data.athlete.name}</h1>
 		<p class="mt-1 muted">
-			{#if data.athlete.teamId}<a
+			{#each data.athlete.levels as l, i (l.programId)}{i ? ' · ' : ''}{data.athlete.levels.length >
+				1
+					? `${l.programName}: `
+					: ''}{l.levelName}{:else}No level{/each}
+			{#each data.athlete.groups as g (g.id)}
+				·
+				<a
 					class="hover:text-indigo-600"
-					href="{base}/teams/{data.athlete.teamId}">{data.athlete.teamName}</a
-				>{:else}No team{/if}
-			· {data.athlete.levelName ?? 'No level'}
+					href="{base}/{g.kind === 'class' ? 'classes' : 'teams'}/{g.id}">{g.name}</a
+				>
+			{/each}
 			{#if data.athlete.birthYear}· Born {data.athlete.birthYear}{/if}
 		</p>
 	</div>

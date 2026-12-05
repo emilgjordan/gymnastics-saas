@@ -1,13 +1,25 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq, isNull, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, gt } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { athlete, invite, level, member, team, user } from '$lib/server/db/schema';
+import {
+	athlete,
+	athleteLevel,
+	group,
+	groupMember,
+	invite,
+	level,
+	member,
+	program,
+	user
+} from '$lib/server/db/schema';
 import {
 	getAthleteInGym,
 	getAthleteSkills,
 	getCurriculum,
+	setAthleteLevel,
 	setSkillStatus
 } from '$lib/server/athletes';
+import { addToGroup, moveUpActions, removeFromGroup } from '$lib/server/groups';
 import { getHistory, latestNotes, type Viewer } from '$lib/server/history';
 import { staffHistoryActions } from '$lib/server/historyRoutes';
 import { createInvite } from '$lib/server/invites';
@@ -20,28 +32,24 @@ export const load: PageServerLoad = async (event) => {
 	const { params, url } = event;
 	const { gymId, athleteId } = params;
 	const { userId, role } = staff(event);
-	// Header data (name, team, level) blocks navigation so a bad id still 404s;
+	// Header data (name, groups, levels) blocks navigation so a bad id still 404s;
 	// everything else streams in behind a skeleton.
 	const headerP = db
 		.select({
 			id: athlete.id,
 			name: athlete.name,
 			birthYear: athlete.birthYear,
-			teamId: athlete.teamId,
-			levelId: athlete.levelId,
 			notes: athlete.notes,
-			userId: athlete.userId,
-			teamName: team.name,
-			levelName: level.name
+			userId: athlete.userId
 		})
 		.from(athlete)
-		.leftJoin(team, eq(team.id, athlete.teamId))
-		.leftJoin(level, eq(level.id, athlete.levelId))
 		.where(and(eq(athlete.id, athleteId), eq(athlete.gymId, gymId)))
 		.limit(1)
 		.then((r) => r[0] ?? null);
+	const groupsP = athleteGroups(gymId, athleteId);
+	const levelsP = athleteLevelNames(gymId, athleteId);
 	const view = loadAthleteView(gymId, athleteId, headerP, url.origin, { userId, role });
-	const a = await headerP;
+	const [a, groups, levels] = await Promise.all([headerP, groupsP, levelsP]);
 	if (!a) {
 		view.catch(() => {});
 		error(404, 'Athlete not found');
@@ -51,31 +59,66 @@ export const load: PageServerLoad = async (event) => {
 			id: a.id,
 			name: a.name,
 			birthYear: a.birthYear,
-			teamId: a.teamId,
-			levelId: a.levelId,
 			notes: a.notes,
-			teamName: a.teamName,
-			levelName: a.levelName
+			levels,
+			groups: groups.filter((g) => !g.leftOn && !g.archivedAt),
+			pastGroups: groups.filter((g) => g.leftOn)
 		},
 		view
 	};
 };
 
+/** The athlete's level in each program, with names, in program order. */
+function athleteLevelNames(gymId: string, athleteId: string) {
+	return db
+		.select({
+			programId: program.id,
+			programName: program.name,
+			levelId: level.id,
+			levelName: level.name
+		})
+		.from(athleteLevel)
+		.innerJoin(level, eq(level.id, athleteLevel.levelId))
+		.innerJoin(program, eq(program.id, athleteLevel.programId))
+		.where(and(eq(athleteLevel.athleteId, athleteId), eq(program.gymId, gymId)))
+		.orderBy(asc(program.sortOrder), asc(program.name));
+}
+
+/** Every group membership of the athlete (current and past), gym-scoped in the WHERE. */
+function athleteGroups(gymId: string, athleteId: string) {
+	return db
+		.select({
+			id: group.id,
+			kind: group.kind,
+			name: group.name,
+			archivedAt: group.archivedAt,
+			joinedOn: groupMember.joinedOn,
+			leftOn: groupMember.leftOn
+		})
+		.from(groupMember)
+		.innerJoin(group, eq(group.id, groupMember.groupId))
+		.innerJoin(athlete, eq(athlete.id, groupMember.athleteId))
+		.where(
+			and(eq(groupMember.athleteId, athleteId), eq(group.gymId, gymId), eq(athlete.gymId, gymId))
+		)
+		.orderBy(asc(group.kind), desc(groupMember.joinedOn), asc(group.name));
+}
+
 async function loadAthleteView(
 	gymId: string,
 	athleteId: string,
-	headerP: Promise<{ userId: string | null; levelId: string | null } | null>,
+	headerP: Promise<{ userId: string | null } | null>,
 	origin: string,
 	viewer: Viewer
 ) {
-	const [curriculum, st, teams, history, notes, linked, openInvite] = await Promise.all([
+	const [curriculum, st, groups, history, notes, linked, openInvite] = await Promise.all([
 		getCurriculum(gymId),
 		getAthleteSkills(athleteId),
 		db
-			.select({ id: team.id, name: team.name })
-			.from(team)
-			.where(eq(team.gymId, gymId))
-			.orderBy(asc(team.name)),
+			.select({ id: group.id, name: group.name, kind: group.kind, levelId: group.levelId })
+			.from(group)
+			.where(and(eq(group.gymId, gymId), isNull(group.archivedAt)))
+			.orderBy(asc(group.name)),
 		getHistory({ gymId, athleteId, limit: 5 }, viewer),
 		latestNotes([athleteId]),
 		headerP.then((a) =>
@@ -95,23 +138,18 @@ async function loadAthleteView(
 			)
 			.limit(1)
 	]);
-	const a = await headerP;
-
 	const statuses = Object.fromEntries(
 		[...st].map(([k, v]) => [k, { status: v.status, masteredAt: v.masteredAt }])
 	);
-	const idx = curriculum.levels.findIndex((l) => l.id === a?.levelId);
-	const nextLevel = idx >= 0 ? (curriculum.levels[idx + 1] ?? null) : null;
 
 	return {
 		curriculum,
 		statuses,
-		teams,
+		groups,
 		history,
 		latestNotes: notes.get(athleteId) ?? {},
 		login: linked[0] ?? null,
-		inviteUrl: openInvite[0] ? `${origin}/invite/${openInvite[0].token}` : null,
-		nextLevel
+		inviteUrl: openInvite[0] ? `${origin}/invite/${openInvite[0].token}` : null
 	};
 }
 
@@ -143,32 +181,38 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const name = str(form, 'name');
 		if (!name) return fail(400, { message: 'Name is required' });
-		const [curriculum, teams] = await Promise.all([
-			getCurriculum(gymId),
-			db.select({ id: team.id }).from(team).where(eq(team.gymId, gymId))
-		]);
-		const teamId = str(form, 'teamId');
-		const levelId = str(form, 'levelId');
 		await db
 			.update(athlete)
 			.set({
 				name,
 				birthYear: Number(str(form, 'birthYear')) || null,
-				notes: str(form, 'notes') || null,
-				teamId: teams.some((t) => t.id === teamId) ? teamId : null,
-				levelId: curriculum.levels.some((l) => l.id === levelId) ? levelId : null
+				notes: str(form, 'notes') || null
 			})
-			.where(eq(athlete.id, a.id));
+			.where(and(eq(athlete.id, a.id), eq(athlete.gymId, gymId)));
+		// One level select per program, named `level:<programId>`.
+		const { programs } = await getCurriculum(gymId);
+		for (const p of programs) {
+			const key = `level:${p.id}`;
+			if (!form.has(key)) continue;
+			const ok = await setAthleteLevel({
+				gymId,
+				athleteIds: [a.id],
+				programId: p.id,
+				levelId: str(form, key) || null
+			});
+			if (!ok) return fail(400, { message: 'Unknown level' });
+		}
 		return { saved: true };
 	},
-	moveUp: async (event) => {
+	...moveUpActions(),
+	joinGroup: async (event) => {
 		const { gymId, a } = await load404(event);
-		const { levels } = await getCurriculum(gymId);
-		const idx = levels.findIndex((l) => l.id === a.levelId);
-		const next = levels[idx + 1];
-		if (idx < 0 || !next) return fail(400, { message: 'No next level' });
-		await db.update(athlete).set({ levelId: next.id }).where(eq(athlete.id, a.id));
-		return { movedTo: next.name };
+		const ok = await addToGroup(gymId, str(await event.request.formData(), 'groupId'), [a.id]);
+		if (!ok) return fail(400, { message: 'That group is archived' });
+	},
+	leaveGroup: async (event) => {
+		const { gymId, a } = await load404(event);
+		await removeFromGroup(gymId, str(await event.request.formData(), 'groupId'), [a.id]);
 	},
 	invite: async (event) => {
 		const { gymId, userId, a } = await load404(event);

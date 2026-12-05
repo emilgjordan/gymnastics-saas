@@ -12,6 +12,7 @@
 			: [
 					{ href: base, label: 'Dashboard', icon: 'home', exact: true },
 					{ href: `${base}/athletes`, label: 'Athletes', icon: 'users' },
+					{ href: `${base}/classes`, label: 'Classes', icon: 'calendar' },
 					{ href: `${base}/teams`, label: 'Teams', icon: 'flag' },
 					{ href: `${base}/curriculum`, label: 'Curriculum', icon: 'list' },
 					{ href: `${base}/library`, label: 'Skill library', icon: 'book' },
@@ -28,6 +29,8 @@
 		home: 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
 		users:
 			'M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M22 19v-1a4 4 0 0 0-3-3.87M16 4.13a3 3 0 0 1 0 5.74',
+		calendar:
+			'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
 		flag: 'M4 22V4m0 0s1.5-1 5-1 5 2 8 2 3-1 3-1v11s-1 1-3 1-5-2-8-2-5 1-5 1',
 		list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
 		shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',

@@ -1,6 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ActivityList from '$lib/components/ActivityList.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
+	import { byNextMeeting, formatMeeting, isoWeekday, meetsToday } from '$lib/schedule';
 	import type { PageData } from './$types';
 
 	let { d, gymId, role }: { d: Awaited<PageData['dashboard']>; gymId: string; role: string } =
@@ -8,10 +10,23 @@
 	const base = $derived(`/g/${gymId}`);
 	const cards = $derived([
 		{ label: 'Athletes', value: d.stats.athletes, href: `${base}/athletes` },
+		{ label: 'Classes', value: d.stats.classes, href: `${base}/classes` },
 		{ label: 'Teams', value: d.stats.teams, href: `${base}/teams` },
 		{ label: 'Skills in curriculum', value: d.stats.skills, href: `${base}/curriculum` },
 		{ label: 'Skills mastered (30 days)', value: d.stats.mastered30, href: null }
 	]);
+
+	// "Today" is the viewer's own day: computed in the browser, not on the server.
+	let now = $state<Date | null>(null);
+	onMount(() => (now = new Date()));
+	const classList = $derived.by(() => {
+		if (!now) return { title: 'My classes', items: d.myClasses };
+		if (d.myClasses.length) return { title: 'My classes', items: byNextMeeting(d.myClasses, now) };
+		const today = d.classes.filter((c) => meetsToday(c.meetings, now!));
+		return { title: "Today's classes", items: byNextMeeting(today, now) };
+	});
+	const todaysTimes = (ms: { weekday: number; startTime: string; durationMinutes: number }[]) =>
+		now ? ms.filter((m) => m.weekday === isoWeekday(now!)) : [];
 </script>
 
 {#if d.stats.athletes === 0}
@@ -24,8 +39,9 @@
 				>.
 			</li>
 			<li>
-				Create <a class="text-indigo-600 hover:underline" href="{base}/teams">teams</a> (e.g. Girls Level
-				3, Boys Rec).
+				Create <a class="text-indigo-600 hover:underline" href="{base}/classes">classes</a> (e.g.
+				Tue 4pm Beginner 1) and
+				<a class="text-indigo-600 hover:underline" href="{base}/teams">teams</a> (e.g. Girls Level 3).
 			</li>
 			<li>
 				Add <a class="text-indigo-600 hover:underline" href="{base}/athletes?new=1">athletes</a> and give
@@ -38,7 +54,7 @@
 	</div>
 {/if}
 
-<div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+<div class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-5">
 	{#each cards as c (c.label)}
 		<svelte:element
 			this={c.href ? 'a' : 'div'}
@@ -53,6 +69,48 @@
 
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
 	<div class="space-y-6 lg:col-span-2">
+		{#if classList.items.length || d.myClasses.length}
+			<section class="card">
+				<div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+					<h2 class="font-semibold">{classList.title}</h2>
+					<a href="{base}/classes" class="text-xs text-indigo-600 hover:underline">All classes</a>
+				</div>
+				<ul class="divide-y divide-slate-100">
+					{#each classList.items as c (c.id)}
+						{@const today = todaysTimes(c.meetings)}
+						<li>
+							<a
+								href="{base}/classes/{c.id}"
+								class="flex items-center gap-4 px-4 py-3 text-sm hover:bg-slate-50"
+							>
+								<div class="min-w-0 flex-1">
+									<p class="font-medium">
+										{c.name}
+										{#if today.length}<span
+												class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 uppercase"
+												>Today</span
+											>{/if}
+									</p>
+									<p class="text-xs text-slate-500">
+										{(today.length ? today : c.meetings).map(formatMeeting).join(', ') ||
+											'No meeting times'} · {c.athleteCount} athletes{c.ready
+											? ` · ${c.ready} ready to move up`
+											: ''}
+									</p>
+								</div>
+								<div class="w-32">
+									<ProgressBar size="sm" mastered={c.avg} total={100} />
+									<p class="mt-1 text-right text-xs text-slate-500">{c.avg}% of level</p>
+								</div>
+							</a>
+						</li>
+					{:else}
+						<li class="px-4 py-6 text-center muted">No classes today.</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
 		<section class="card">
 			<div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
 				<h2 class="font-semibold">Ready to move up</h2>
@@ -60,7 +118,7 @@
 			</div>
 			{#if d.ready.length}
 				<ul class="divide-y divide-slate-100">
-					{#each d.ready as a (a.id)}
+					{#each d.ready as a (a.key)}
 						<li>
 							<a
 								href="{base}/athletes/{a.id}"
@@ -100,7 +158,7 @@
 												>My team</span
 											>{/if}
 									</p>
-									<p class="text-xs text-slate-500">{t.athletes} athletes</p>
+									<p class="text-xs text-slate-500">{t.athleteCount} athletes</p>
 								</div>
 								<div class="w-32">
 									<ProgressBar size="sm" mastered={t.avg} total={100} />

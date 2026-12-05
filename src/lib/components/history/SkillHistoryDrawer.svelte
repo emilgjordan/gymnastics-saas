@@ -25,7 +25,7 @@
 		/** `/g/<gym>/athletes/<id>` (staff) or `/g/<gym>/me/<id>` (athlete/parent) */
 		base: string;
 		skills: { id: string; name: string; levelId: string; apparatusId: string }[];
-		levels: { id: string; name: string }[];
+		levels: { id: string; name: string; label?: string }[];
 		events: { id: string; name: string }[];
 		statuses: Record<string, { status: SkillStatus }>;
 		canPost: boolean;
@@ -33,6 +33,7 @@
 		onChanged?: () => void;
 	} = $props();
 
+	const lvlLabel = (l?: { name: string; label?: string }) => l?.label ?? l?.name ?? '';
 	const state = $derived(
 		page.state.skillHistory?.athleteId === athleteId ? page.state.skillHistory : undefined
 	);
@@ -41,7 +42,7 @@
 		sk && {
 			id: sk.id,
 			name: sk.name,
-			levelName: levels.find((l) => l.id === sk.levelId)?.name ?? '',
+			levelName: lvlLabel(levels.find((l) => l.id === sk.levelId)),
 			apparatusName: events.find((e) => e.id === sk.apparatusId)?.name ?? ''
 		}
 	);

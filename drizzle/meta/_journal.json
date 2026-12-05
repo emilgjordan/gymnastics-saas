@@ -29,6 +29,27 @@
       "when": 1796425806900,
       "tag": "0003_drop_athlete_skill_note",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796430015686,
+      "tag": "0004_programs_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796430027258,
+      "tag": "0005_backfill_programs_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796430027666,
+      "tag": "0006_level_program_not_null",
+      "breakpoints": true
     }
   ]
 }

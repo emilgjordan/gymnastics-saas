@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { db } from './db';
-import { athlete, skill, skillLog, user, level, type SkillStatus } from './db/schema';
+import { athlete, skill, skillLog, user, level, type SkillStatus, program } from './db/schema';
+import { levelLabelSql } from './levelLabel';
 
 /** Recent status changes (not notes) for the dashboard-style activity list. */
 export async function recentActivity(
@@ -13,7 +14,7 @@ export async function recentActivity(
 			athleteId: athlete.id,
 			athleteName: athlete.name,
 			skillName: skill.name,
-			levelName: level.name,
+			levelName: levelLabelSql,
 			from: sql<SkillStatus>`${skillLog.fromStatus}`,
 			to: sql<SkillStatus>`${skillLog.toStatus}`,
 			by: user.name,
@@ -23,6 +24,7 @@ export async function recentActivity(
 		.innerJoin(athlete, eq(athlete.id, skillLog.athleteId))
 		.innerJoin(skill, eq(skill.id, skillLog.skillId))
 		.innerJoin(level, eq(level.id, skill.levelId))
+		.innerJoin(program, eq(program.id, level.programId))
 		.leftJoin(user, eq(user.id, skillLog.byUserId))
 		.where(
 			and(

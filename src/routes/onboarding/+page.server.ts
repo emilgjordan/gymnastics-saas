@@ -1,10 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { createGym } from '$lib/server/gyms';
 import { str } from '$lib/server/util';
+import { starterPrograms } from '$lib/server/template';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
 	if (!locals.user) redirect(303, '/login?next=/onboarding');
+	return {
+		starters: starterPrograms.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb }))
+	};
 };
 
 export const actions: Actions = {
@@ -16,7 +20,7 @@ export const actions: Actions = {
 		const g = await createGym({
 			name,
 			ownerUserId: locals.user.id,
-			withTemplate: form.get('template') === 'on'
+			programs: form.getAll('programs').map(String)
 		});
 		redirect(303, `/g/${g.id}`);
 	},
