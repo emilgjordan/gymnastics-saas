@@ -18,7 +18,7 @@
 	const programs = $derived(cur.value?.v.programs ?? []);
 	const allLevels = $derived(cur.value?.v.levels ?? []);
 	const events = $derived(cur.value?.v.events ?? []);
-	const existing = $derived(new Set(cur.value?.v.existingKeys ?? []));
+	const inCurriculum = $derived(cur.value?.v.inCurriculum ?? {});
 	const suggestedEventId = $derived(matchEvent(events, data.apparatus)?.id ?? null);
 
 	// Tabs highlight immediately on click; the current table dims until the new one arrives.
@@ -68,6 +68,11 @@
 			([g]) => g
 		)
 	);
+	// Vault elements have a fixed score instead of a letter; men's are stored as "2.4", women's
+	// as "1.60". Show both with two decimals.
+	const showValue = (v: string | null) => (v && isVault ? Number(v).toFixed(2) : (v ?? ''));
+	// A few extracted descriptions end in a dangling dash ("Yamashita 1 —"); hide it on screen.
+	const tidy = (d: string) => d.replace(/\s*[—–-]\s*$/, '');
 	const valueOptions = $derived(
 		isVault ? [] : [...new Set(data.elements.map((e) => e.value ?? ''))].filter(Boolean).sort()
 	);
@@ -81,8 +86,6 @@
 					`${e.description} ${e.names.join(' ')} ${e.code}`.toLowerCase().includes(needle))
 		);
 	});
-	const inCurriculum = (desc: string) =>
-		eventId !== 'new' && existing.has(`${levelId}|${eventId}|${desc.toLowerCase()}`);
 	const selectedSet = $derived(new Set(selected));
 	const allSelected = $derived(filtered.length > 0 && filtered.every((e) => selectedSet.has(e.id)));
 
@@ -105,6 +108,14 @@
 		return 'bg-rose-50 text-rose-700 ring-rose-200';
 	};
 </script>
+
+{#snippet badge(v: string)}
+	<span
+		class="inline-flex min-w-7 justify-center rounded-md px-1.5 py-0.5 font-sans text-xs font-semibold ring-1 ring-inset {valueCls(
+			v
+		)}">{showValue(v)}</span
+	>
+{/snippet}
 
 <svelte:head><title>Skill library · {data.gym.name}</title></svelte:head>
 
@@ -143,15 +154,17 @@
 	</div>
 </div>
 
-<div class="mt-4 flex flex-wrap items-center gap-3">
+<div class="mt-4 flex flex-col gap-3 sm:flex-row">
 	<input
-		class="input max-w-xs"
+		class="input min-w-0 sm:max-w-sm sm:flex-1"
 		type="search"
 		placeholder="Search skills or names (e.g. Yurchenko)…"
+		aria-label="Search skills"
 		bind:value={q}
 	/>
 	{#if groups.length}
-		<select class="input w-auto" bind:value={group}>
+		<!-- Fixed width: option labels can be very long and would otherwise size the select. -->
+		<select class="input sm:w-72" bind:value={group} aria-label="Element group">
 			<option value="">All element groups</option>
 			{#each groups as [g, name] (g)}<option value={g}
 					>{isVault ? 'Group' : data.discipline === 'MAG' ? 'EG' : 'Group'}
@@ -159,9 +172,11 @@
 				>{/each}
 		</select>
 	{/if}
+</div>
+<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
 	{#if valueOptions.length}
 		<div class="flex flex-wrap items-center gap-1">
-			<span class="mr-1 text-xs font-medium text-slate-500">Value:</span>
+			<span class="mr-1 text-xs font-medium text-slate-500">Difficulty:</span>
 			{#each valueOptions as v (v)}
 				<button
 					type="button"
@@ -174,6 +189,11 @@
 		</div>
 	{/if}
 	<span class="text-sm text-slate-500">{filtered.length} of {data.elements.length}</span>
+	{#if isVault}
+		<span class="text-xs text-slate-500"
+			>Vaults have a fixed difficulty score instead of a letter value.</span
+		>
+	{/if}
 </div>
 
 {#if form?.message}<div class="mt-4"><FormError message={form.message} /></div>{/if}
@@ -264,13 +284,14 @@
 						/></th
 					>
 				{/if}
-				<th class="w-24 px-3 py-2.5">{isVault ? 'Vault' : 'Element'}</th>
-				<th class="w-24 px-3 py-2.5">{isVault ? 'D-score' : 'Value'}</th>
+				<th class="w-20 px-3 py-2.5 sm:w-24">{isVault ? 'Vault' : 'Element'}</th>
+				<th class="hidden w-24 px-3 py-2.5 sm:table-cell">Difficulty</th>
 				<th class="px-3 py-2.5">Description</th>
 			</tr>
 		</thead>
 		<tbody class="divide-y divide-slate-100">
 			{#each filtered as e (e.id)}
+				{@const levelsIn = inCurriculum[e.description.toLowerCase()]}
 				<tr class="align-top hover:bg-slate-50">
 					{#if canEdit}
 						<td class="px-4 py-2.5"
@@ -283,23 +304,26 @@
 							/></td
 						>
 					{/if}
-					<td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-slate-500">{e.code}</td>
-					<td class="px-3 py-2.5">
-						{#if e.value}<span
-								class="inline-flex min-w-7 justify-center rounded-md px-1.5 py-0.5 text-xs font-semibold ring-1 ring-inset {valueCls(
-									e.value
-								)}">{e.value}</span
-							>{/if}
+					<td class="px-3 py-2.5 font-mono text-xs whitespace-nowrap text-slate-500">
+						{e.code}
+						<!-- On phones the difficulty sits under the code instead of in its own column. -->
+						{#if e.value}<div class="mt-1 sm:hidden">{@render badge(e.value)}</div>{/if}
+					</td>
+					<td class="hidden px-3 py-2.5 sm:table-cell">
+						{#if e.value}{@render badge(e.value)}{/if}
 					</td>
 					<td class="px-3 py-2.5">
-						<p class="text-slate-800">{e.description}</p>
-						<div class="mt-0.5 flex flex-wrap gap-1.5 text-xs">
-							{#if e.groupName}<span class="text-slate-400">{e.groupName}</span>{/if}
-							{#if e.dance}<span class="rounded bg-pink-50 px-1.5 text-pink-700">Dance</span>{/if}
-							{#if canEdit && inCurriculum(e.description)}<span
-									class="rounded bg-emerald-50 px-1.5 text-emerald-700">In this level</span
-								>{/if}
-						</div>
+						<p class="text-slate-800">{tidy(e.description)}</p>
+						{#if (e.groupName && !group) || e.dance || levelsIn}
+							<div class="mt-0.5 flex flex-wrap gap-1.5 text-xs">
+								{#if e.groupName && !group}<span class="text-slate-400">{e.groupName}</span>{/if}
+								{#if e.dance}<span class="rounded bg-pink-50 px-1.5 text-pink-700">Dance</span>{/if}
+								{#if levelsIn}<span
+										class="rounded bg-emerald-50 px-1.5 text-emerald-700"
+										title="Already in {levelsIn.join(', ')}">In curriculum</span
+									>{/if}
+							</div>
+						{/if}
 					</td>
 				</tr>
 			{:else}

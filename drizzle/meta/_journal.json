@@ -50,6 +50,13 @@
       "when": 1796430027666,
       "tag": "0006_level_program_not_null",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796438043201,
+      "tag": "0007_drop_legacy_team_columns",
+      "breakpoints": true
     }
   ]
 }

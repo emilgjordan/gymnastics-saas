@@ -73,23 +73,9 @@ function toStatusMap(rows: StatusRow[]) {
 	return map;
 }
 
-/** Map athleteId -> (skillId -> status) for many athletes. */
-export async function getStatusesFor(athleteIds: string[]) {
-	if (!athleteIds.length) return new Map<string, Map<string, SkillStatus>>();
-	const rows = await db
-		.select({
-			athleteId: athleteSkill.athleteId,
-			skillId: athleteSkill.skillId,
-			status: athleteSkill.status
-		})
-		.from(athleteSkill)
-		.where(inArray(athleteSkill.athleteId, athleteIds));
-	return toStatusMap(rows);
-}
-
 /**
- * Same as getStatusesFor, but scoped by gym (and optionally a group's current members) via a
- * join, so it can run in parallel with the athlete query instead of waiting for its ids.
+ * Map athleteId -> (skillId -> status) for every athlete of a gym (or a group's current
+ * members), scoped by a join so it can run in parallel with the athlete query.
  */
 export async function getStatusesForGym(gymId: string, opts: { groupId?: string } = {}) {
 	const base = db

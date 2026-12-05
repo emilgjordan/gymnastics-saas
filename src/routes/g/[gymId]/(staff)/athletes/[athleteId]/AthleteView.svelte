@@ -7,7 +7,11 @@
 	import SkillHistoryDrawer from '$lib/components/history/SkillHistoryDrawer.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import MoveUpOffer, { type Offer } from '$lib/components/groups/MoveUpOffer.svelte';
+	import GroupOptions from '$lib/components/groups/GroupOptions.svelte';
+	import LevelSelect from '$lib/components/groups/LevelSelect.svelte';
 	import { submit } from '$lib/forms';
+	import { groupHref } from '$lib/groups';
+	import { shortDate } from '$lib/history';
 	import { createOptimistic } from '$lib/optimistic.svelte';
 	import { nextLevelOf, summarize, type SkillStatus } from '$lib/progress';
 	import type { LatestNote } from '$lib/history';
@@ -113,17 +117,14 @@
 		{#each c.programs as p (p.id)}
 			<div>
 				<label class="label" for="level-{p.id}">{multi ? `Level in ${p.name}` : 'Level'}</label>
-				<select
-					class="input"
+				<LevelSelect
+					programs={[p]}
+					levels={c.levels.filter((l) => l.programId === p.id)}
 					id="level-{p.id}"
 					name="level:{p.id}"
 					value={currentLevelIds[p.id] ?? ''}
-				>
-					<option value="">No level</option>
-					{#each c.levels.filter((l) => l.programId === p.id) as l (l.id)}<option value={l.id}
-							>{l.name}</option
-						>{/each}
-				</select>
+					none="No level"
+				/>
 			</div>
 		{/each}
 		<div class="sm:col-span-2">
@@ -146,7 +147,7 @@
 
 <MoveUpOffer bind:offer />
 
-<div class="mt-6 grid gap-4 lg:grid-cols-3">
+<div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
 	<div class="space-y-4 lg:col-span-2">
 		{#each cards as l (l.programId)}
 			{@const current = l.progress}
@@ -210,13 +211,10 @@
 						<li class="flex items-center justify-between gap-2 py-1.5 text-sm">
 							<a
 								class="font-medium hover:text-indigo-600"
-								href="/g/{page.params.gymId}/{g.kind === 'class' ? 'classes' : 'teams'}/{g.id}"
-								>{g.name}</a
+								href={groupHref(`/g/${page.params.gymId}`, g)}>{g.name}</a
 							>
 							<span class="flex-1 text-xs text-slate-400"
-								>{g.kind === 'class' ? 'Class' : 'Team'} · since {new Date(
-									g.joinedOn
-								).toLocaleDateString()}</span
+								>{g.kind === 'class' ? 'Class' : 'Team'} · since {shortDate(g.joinedOn)}</span
 							>
 							<form
 								method="POST"
@@ -240,12 +238,7 @@
 					class="mt-3 flex gap-2"
 				>
 					<select name="groupId" class="input py-1.5" aria-label="Class or team">
-						{#each ['class', 'team'] as k (k)}
-							{@const gs = joinable.filter((g) => g.kind === k)}
-							{#if gs.length}<optgroup label={k === 'class' ? 'Classes' : 'Teams'}
-									>{#each gs as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</optgroup
-								>{/if}
-						{/each}
+						<GroupOptions groups={joinable} />
 					</select>
 					<button class="btn-secondary btn-sm">Add</button>
 				</form>
@@ -258,9 +251,7 @@
 					<ul class="mt-1 space-y-0.5 text-xs text-slate-600">
 						{#each athlete.pastGroups as g, i (i)}
 							<li>
-								{g.name} · {new Date(g.joinedOn).toLocaleDateString()} – {new Date(
-									g.leftOn!
-								).toLocaleDateString()}
+								{g.name} · {shortDate(g.joinedOn)} – {shortDate(g.leftOn!)}
 							</li>
 						{/each}
 					</ul>

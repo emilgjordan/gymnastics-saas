@@ -96,14 +96,18 @@ export const actions: Actions = {
 			if (!(await refsValid(gymId, levelId, apparatusId)))
 				return fail(400, { message: 'Invalid level or event' });
 			const n = (await siblings(gymId, 'skill', { levelId, apparatusId })).length;
-			await db.insert(skill).values({
-				gymId,
-				levelId,
-				apparatusId,
-				name,
-				description: str(form, 'description') || null,
-				sortOrder: n
-			});
+			const [row] = await db
+				.insert(skill)
+				.values({
+					gymId,
+					levelId,
+					apparatusId,
+					name,
+					description: str(form, 'description') || null,
+					sortOrder: n
+				})
+				.returning({ id: skill.id });
+			return { added: row.id };
 		} else if (kind === 'level') {
 			const programs = await db
 				.select({ id: program.id })
@@ -114,10 +118,19 @@ export const actions: Actions = {
 			if (!programs.some((p) => p.id === programId))
 				return fail(400, { message: 'Choose where to add the level' });
 			const n = (await siblings(gymId, 'level', { programId })).length;
-			await db.insert(level).values({ gymId, programId, name, sortOrder: n });
+			const [row] = await db
+				.insert(level)
+				.values({ gymId, programId, name, sortOrder: n })
+				.returning({ id: level.id });
+			return { added: row.id };
 		} else {
+			const t = kinds[kind];
 			const n = (await siblings(gymId, kind)).length;
-			await db.insert(kinds[kind]).values({ gymId, name, sortOrder: n });
+			const [row] = await db
+				.insert(t)
+				.values({ gymId, name, sortOrder: n })
+				.returning({ id: t.id });
+			return { added: row.id };
 		}
 	},
 	update: async (event) => {

@@ -8,8 +8,8 @@
 			d: 'Start from a ready-made curriculum for floor, beam, bars and vault — then rename, reorder and add anything.'
 		},
 		{
-			t: 'Teams & coaches',
-			d: 'Organise athletes into teams like Boys Rec, Girls Level 3 or Xcel Gold and assign coaches to each.'
+			t: 'Classes, teams & coaches',
+			d: 'Run weekly classes like “Tue 4pm Beginner 1” and teams like Girls Level 3 or Xcel Gold, each with its own coaches.'
 		},
 		{
 			t: 'One-tap progress',

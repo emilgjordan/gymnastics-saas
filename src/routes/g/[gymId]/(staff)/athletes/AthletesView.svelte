@@ -6,7 +6,9 @@
 	import FormError from '$lib/components/FormError.svelte';
 	import Empty from '$lib/components/Empty.svelte';
 	import LevelSelect from '$lib/components/groups/LevelSelect.svelte';
+	import GroupOptions from '$lib/components/groups/GroupOptions.svelte';
 	import { submit } from '$lib/forms';
+	import { groupHref, namesPlaceholder } from '$lib/groups';
 	import type { PageData } from './$types';
 
 	type List = Awaited<PageData['list']>;
@@ -16,7 +18,6 @@
 		formMessage,
 		showAdd = $bindable()
 	}: { list: List; base: string; formMessage?: string; showAdd: boolean } = $props();
-	const namesPlaceholder = 'One athlete per line, e.g.\nEmma Johnson\nLiam Chen';
 
 	let q = $state('');
 	let groupFilter = $state(page.url.searchParams.get('group') ?? '');
@@ -28,8 +29,16 @@
 	const multi = $derived(list.programs.length > 1);
 	const groupById = $derived(new Map(list.groups.map((g) => [g.id, g])));
 	const levelName = $derived(Object.fromEntries(list.levels.map((l) => [l.id, l.name])));
-	const classes = $derived(list.groups.filter((g) => g.kind === 'class'));
-	const teams = $derived(list.groups.filter((g) => g.kind === 'team'));
+	// A program with no levels yet gets no column: nobody can have a level in it.
+	const columns = $derived(
+		list.programs.filter((p) => list.levels.some((l) => l.programId === p.id))
+	);
+	const bulkLevelExtra = $derived(
+		columns.map((p) => ({
+			value: `none:${p.id}`,
+			label: multi ? `No level in ${p.name}` : 'No level'
+		}))
+	);
 
 	const filtered = $derived.by(() => {
 		const needle = q.trim().toLowerCase();
@@ -52,15 +61,6 @@
 		selected = allSelected ? [] : filtered.map((a) => a.id);
 	}
 </script>
-
-{#snippet groupOptions()}
-	{#if classes.length}<optgroup label="Classes"
-			>{#each classes as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</optgroup
-		>{/if}
-	{#if teams.length}<optgroup label="Teams"
-			>{#each teams as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</optgroup
-		>{/if}
-{/snippet}
 
 {#if showAdd}
 	<form
@@ -95,7 +95,7 @@
 				value={groupFilter && groupFilter !== 'none' ? groupFilter : ''}
 			>
 				<option value="">None</option>
-				{@render groupOptions()}
+				<GroupOptions groups={list.groups} />
 			</select>
 		</div>
 		<div>
@@ -112,28 +112,29 @@
 	</form>
 {/if}
 
-<div class="mt-6 flex flex-wrap gap-3">
-	<input class="input max-w-xs" placeholder="Search by name…" bind:value={q} type="search" />
-	<select class="input w-auto" bind:value={groupFilter} aria-label="Filter by class or team">
+<div class="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+	<input
+		class="input sm:max-w-xs"
+		placeholder="Search by name…"
+		bind:value={q}
+		type="search"
+		aria-label="Search by name"
+	/>
+	<select class="input sm:w-auto" bind:value={groupFilter} aria-label="Filter by class or team">
 		<option value="">All classes & teams</option>
-		<option value="none">Not in any</option>
-		{@render groupOptions()}
+		<GroupOptions groups={list.groups} />
+		<optgroup label="Other"><option value="none">Not in any class or team</option></optgroup>
 	</select>
-	<select class="input w-auto" bind:value={levelFilter} aria-label="Filter by level">
-		<option value="">All levels</option>
-		<option value="none">No level</option>
-		{#if multi}
-			{#each list.programs as p (p.id)}
-				<optgroup label={p.name}>
-					{#each list.levels.filter((l) => l.programId === p.id) as l (l.id)}<option value={l.id}
-							>{l.name}</option
-						>{/each}
-				</optgroup>
-			{/each}
-		{:else}
-			{#each list.levels as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
-		{/if}
-	</select>
+	<LevelSelect
+		programs={list.programs}
+		levels={list.levels}
+		name="levelFilter"
+		bind:value={levelFilter}
+		none="All levels"
+		extra={[{ value: 'none', label: 'No level yet' }]}
+		class="input sm:w-auto"
+		aria-label="Filter by level"
+	/>
 </div>
 
 {#if selected.length}
@@ -161,20 +162,21 @@
 			<option value="removeGroup">Remove from class or team</option>
 		</select>
 		{#key bulkField}
-			<select name="value" class="input w-auto py-1 text-xs" aria-label="Value" required>
-				{#if bulkField === 'level'}
-					{#each list.programs as p (p.id)}
-						<optgroup label={multi ? p.name : 'Levels'}>
-							{#each list.levels.filter((l) => l.programId === p.id) as l (l.id)}<option
-									value={l.id}>{l.name}</option
-								>{/each}
-							<option value="none:{p.id}">— no level{multi ? ` in ${p.name}` : ''} —</option>
-						</optgroup>
-					{/each}
-				{:else}
-					{@render groupOptions()}
-				{/if}
-			</select>
+			{#if bulkField === 'level'}
+				<LevelSelect
+					programs={list.programs}
+					levels={list.levels}
+					name="value"
+					extra={bulkLevelExtra}
+					required
+					class="input w-auto py-1 text-xs"
+					aria-label="Level"
+				/>
+			{:else}
+				<select name="value" class="input w-auto py-1 text-xs" aria-label="Class or team" required>
+					<GroupOptions groups={list.groups} />
+				</select>
+			{/if}
 		{/key}
 		<button class="btn-primary btn-sm">Apply</button>
 		<button type="button" class="btn-ghost btn-sm" onclick={() => (selected = [])}>Clear</button>
@@ -221,7 +223,7 @@
 						>
 						<th class="px-4 py-2.5">Name</th>
 						<th class="px-4 py-2.5">Classes & teams</th>
-						{#each list.programs as p (p.id)}
+						{#each columns as p (p.id)}
 							<th class="min-w-44 px-4 py-2.5">{multi ? p.name : 'Level'}</th>
 						{/each}
 						<th class="px-4 py-2.5">Login</th>
@@ -239,16 +241,18 @@
 									aria-label="Select {a.name}"
 								/></td
 							>
-							<td class="px-4 py-2.5 font-medium"
+							<td class="px-4 py-2.5 font-medium whitespace-nowrap"
 								><a href="{base}/athletes/{a.id}" class="hover:text-indigo-600">{a.name}</a></td
 							>
 							<td class="px-4 py-2.5">
-								<div class="flex max-w-64 flex-wrap gap-1">
+								<div class="flex min-w-40 flex-wrap gap-1">
 									{#each a.groupIds as gid (gid)}
 										{@const g = groupById.get(gid)}
 										{#if g}<a
-												href="{base}/{g.kind === 'class' ? 'classes' : 'teams'}/{g.id}"
-												class="rounded-full px-2 py-0.5 text-xs {g.kind === 'class'
+												href={groupHref(base, g)}
+												title={g.kind === 'class' ? 'Class' : 'Team'}
+												class="rounded-full px-2 py-0.5 text-xs whitespace-nowrap {g.kind ===
+												'class'
 													? 'bg-sky-50 text-sky-800 ring-1 ring-sky-200'
 													: 'bg-slate-100 text-slate-700'} ring-inset hover:underline">{g.name}</a
 											>{/if}
@@ -257,10 +261,10 @@
 									{/each}
 								</div>
 							</td>
-							{#each list.programs as p (p.id)}
+							{#each columns as p (p.id)}
 								<td class="px-4 py-2.5">{@render levelCell(a, p.id)}</td>
 							{/each}
-							<td class="px-4 py-2.5 text-xs"
+							<td class="px-4 py-2.5 text-xs whitespace-nowrap"
 								>{#if a.hasLogin}<span class="text-emerald-700">Active</span>{:else}<span
 										class="text-slate-400">Not invited</span
 									>{/if}</td
@@ -268,7 +272,7 @@
 						</tr>
 					{:else}
 						<tr
-							><td colspan={4 + list.programs.length} class="px-4 py-8 text-center text-slate-500"
+							><td colspan={4 + columns.length} class="px-4 py-8 text-center text-slate-500"
 								>No athletes match these filters.</td
 							></tr
 						>

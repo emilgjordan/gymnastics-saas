@@ -8,6 +8,9 @@
 	import { formatMeeting } from '$lib/schedule';
 	import type { groupView, loadGroupPage } from '$lib/server/groups';
 	import GroupFields from './GroupFields.svelte';
+	import GroupOptions from './GroupOptions.svelte';
+	import { namesPlaceholder } from '$lib/groups';
+	import { shortDate } from '$lib/history';
 	import LevelSelect from './LevelSelect.svelte';
 	import MoveUpOffer, { type Offer } from './MoveUpOffer.svelte';
 
@@ -62,8 +65,6 @@
 	const allSelected = $derived(
 		v.athletes.length > 0 && v.athletes.every((a) => selected.includes(a.id))
 	);
-	const targetClasses = $derived(v.targets.filter((t) => t.kind === 'class'));
-	const targetTeams = $derived(v.targets.filter((t) => t.kind === 'team'));
 
 	const st = (aid: string, sid: string) =>
 		cells.get(`${aid}:${sid}`) ?? ((v.statuses[aid]?.[sid] ?? 'not_started') as SkillStatus);
@@ -72,8 +73,7 @@
 		working: 'bg-amber-100 hover:bg-amber-200 text-amber-700',
 		mastered: 'bg-emerald-500 hover:bg-emerald-600 text-white'
 	};
-	const namesPlaceholder = 'One athlete per line, e.g.\nEmma Johnson\nLiam Chen';
-	const fmtDate = (d: string | Date | null) => (d ? new Date(d).toLocaleDateString() : '');
+	const fmtDate = (d: string | Date | null) => (d ? shortDate(d) : '');
 	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 </script>
 
@@ -127,16 +127,12 @@
 
 <MoveUpOffer bind:offer exclude={g.id} />
 
-<div class="mt-6 grid gap-6 lg:grid-cols-3">
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
 	<section class="card lg:col-span-2">
 		<div
 			class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3"
 		>
-			<h2 class="font-semibold">
-				Athletes ({v.athletes.length}){#if g.levelName}<span
-						class="ml-2 text-sm font-normal text-slate-500">{word} level: {g.levelName}</span
-					>{/if}
-			</h2>
+			<h2 class="font-semibold">Athletes ({v.athletes.length})</h2>
 			{#if !archived}
 				<div class="flex gap-2">
 					<button
@@ -237,17 +233,13 @@
 				<span class="font-medium text-indigo-900">{selected.length} selected</span>
 				{#if v.targets.length}
 					<select name="toGroupId" class="input w-auto py-1 text-xs" aria-label="Move to">
-						{#if targetClasses.length}<optgroup label="Classes"
-								>{#each targetClasses as t (t.id)}<option value={t.id}
-										>{t.name}{t.levelId && levelById.get(t.levelId)
-											? ` (${levelById.get(t.levelId)?.label})`
-											: ''}</option
-									>{/each}</optgroup
-							>{/if}
-						{#if targetTeams.length}<optgroup label="Teams"
-								>{#each targetTeams as t (t.id)}<option value={t.id}>{t.name}</option
-									>{/each}</optgroup
-							>{/if}
+						<GroupOptions
+							groups={v.targets}
+							label={(t) => {
+								const lvl = t.kind === 'class' && t.levelId ? levelById.get(t.levelId) : null;
+								return lvl ? `${t.name} (${lvl.label})` : t.name;
+							}}
+						/>
 					</select>
 					<button class="btn-primary btn-sm" formaction="?/moveAthletes">Move</button>
 				{/if}
@@ -273,7 +265,7 @@
 				</li>
 				{#each v.athletes as a (a.id)}
 					{@const own = a.ownLevelId ? levelById.get(a.ownLevelId) : null}
-					<li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+					<li class="flex items-center gap-3 px-4 py-2.5 text-sm">
 						<input
 							type="checkbox"
 							class="rounded border-slate-300 text-indigo-600"
@@ -283,20 +275,22 @@
 						/>
 						<a
 							href="{base}/athletes/{a.id}"
-							class="min-w-0 flex-1 font-medium hover:text-indigo-600">{a.name}</a
+							class="min-w-0 flex-1 truncate font-medium hover:text-indigo-600">{a.name}</a
 						>
 						{#if a.mismatch}
 							<span
-								class="rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 ring-1 ring-amber-200 ring-inset"
+								class="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800 ring-1 ring-amber-200 ring-inset"
 								title="This athlete's own level differs from the {word}'s level"
-								>{own ? `Own level: ${own.name}` : 'No level yet'}</span
+								><span class="hidden sm:inline">{own ? 'Own level: ' : ''}</span>{own
+									? own.name
+									: 'No level yet'}</span
 							>
 						{:else}
-							<span class="w-28 truncate text-xs text-slate-500"
+							<span class="hidden w-28 truncate text-xs text-slate-500 sm:inline"
 								>{own ? (multi && !g.levelId ? own.label : own.name) : 'No level'}</span
 							>
 						{/if}
-						<div class="w-24">
+						<div class="hidden w-24 shrink-0 sm:block">
 							{#if a.progress}<ProgressBar
 									size="sm"
 									mastered={a.progress.mastered}
@@ -321,12 +315,13 @@
 								<input type="hidden" name="athleteId" value={a.id} />
 								<input type="hidden" name="programId" value={a.programId} />
 								<button
-									class="w-28 rounded px-1.5 py-0.5 text-left text-xs font-medium text-emerald-700 hover:bg-emerald-50"
-									title="Move to {a.progress.nextLevel?.name}">Ready ↑ Move up</button
+									class="shrink-0 rounded px-1.5 py-0.5 text-left text-xs font-medium whitespace-nowrap text-emerald-700 hover:bg-emerald-50 sm:w-28"
+									title="Move to {a.progress.nextLevel?.name}"
+									><span class="hidden sm:inline">Ready </span>↑ Move up</button
 								>
 							</form>
 						{:else}
-							<span class="w-28 text-xs text-slate-500"
+							<span class="w-10 shrink-0 text-right text-xs text-slate-500 sm:w-28 sm:text-left"
 								>{a.progress ? `${a.progress.percent}%` : ''}</span
 							>
 						{/if}
@@ -534,7 +529,7 @@
 			</div>
 			<div class="mt-2 flex gap-4 text-xs text-slate-500">
 				<span
-					><span class="inline-block size-3 rounded bg-white align-middle ring-1 ring-slate-200"
+					><span class="inline-block size-3 rounded bg-white align-middle ring-1 ring-slate-400"
 					></span> Not started</span
 				>
 				<span
