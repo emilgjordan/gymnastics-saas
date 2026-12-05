@@ -10,24 +10,36 @@ Built with SvelteKit (Svelte 5), Tailwind CSS 4, Drizzle ORM + PostgreSQL and Be
 - **Gyms** – anyone can sign up and create a gym. One account can belong to several gyms.
 - **Roles**
   - **Owner** – everything, plus editing the curriculum, inviting/removing coaches and gym settings.
-  - **Coach** – manage athletes, teams and skill progress; view the curriculum.
-  - **Student** – read-only view of their own level, skills, coach notes and history.
-- **Curriculum** – each gym has its own ordered **levels**, **events** (floor, beam, bars, vault, …)
-  and **skills**. New gyms can start from a built-in Level 1–5 template (`src/lib/server/template.ts`).
-- **Athletes** – bulk add (paste a list of names), filter/search, bulk-assign team or level.
+  - **Coach** – manage athletes, classes, teams and skill progress; view the curriculum.
+  - **Student** – read-only view of their own levels, classes and teams, skills, coach notes and
+    history.
+- **Curriculum** – each gym has one or more **programs** (ladders such as Recreational, Tumbling or
+  USAG), each with its own ordered **levels**, plus shared **events** (floor, beam, bars, vault, …) and
+  **skills**. At onboarding a gym can start from starter programs: Recreational, Preschool, USAG
+  Levels 1–5 and Xcel (`src/lib/server/template.ts`). A gym with one program never sees the word.
+- **Athletes** – bulk add (paste a list of names), filter/search by group or level, bulk-assign a
+  level (per program) or add to / remove from a class or team. An athlete has one level per program
+  and can be in several groups.
 - **Skill tracking** – one tap to set _Not started / Working on / Mastered_, dated coach notes
   (append-only; the author can edit or delete, owners can delete), mastered date.
 - **History timeline** – every status change and note is a dated entry. Open a skill's history from
   the skill board (drawer, or its own page), or see one feed per athlete grouped by day and filterable
   by event and entry type. Athletes/parents see the same history for their own athlete, read-only.
-- **Levels** – coaches set an athlete's level; the app shows progress through it and flags athletes
-  who have mastered every skill as **ready to move up** (one-click "Move to next level").
-- **Teams** – assign athletes and coaches, see average progress, and use the **skill matrix**
-  (athletes × skills grid, click a cell to cycle the status).
+- **Levels** – coaches set an athlete's level in each program; the app shows progress through it and
+  flags athletes who have mastered every skill as **ready to move up** (one click, then an offer to
+  join a class at the new level).
+- **Classes** – a class has a level, weekly meeting times, coaches and a roster (with join/leave
+  dates, so past members are kept). Coaches see **My classes** with today's first. The class page
+  shows the roster against the class level's **skill matrix** (athletes × skills, click a cell to
+  cycle the status), flags kids whose own level differs from the class level, and supports adding
+  existing athletes or pasting names, bulk move between classes, and archiving.
+- **Teams** – the same pages as classes; a team's level is optional. Teams and classes archive rather
+  than delete.
 - **Invites** – single-use invite links (no email server required):
   - owners create coach/owner invite links on _Coaches & staff_;
   - coaches create a personal login link for an athlete from the athlete's page.
-- **Dashboard** – stats, ready-to-move-up list, team progress, recent activity.
+- **Dashboard** – my (or today's) classes, stats, ready-to-move-up list per program, team progress,
+  recent activity.
 - **Skill library** – all ~1,300 elements from the FIG Code of Points 2025–2028 (men's and
   women's, every apparatus) with element group and difficulty value (vault: D-score). Search,
   filter by value or group, and (owners) add selected skills to any level. Data lives in
