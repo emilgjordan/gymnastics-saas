@@ -13,7 +13,7 @@
 		{ label: 'Classes', value: d.stats.classes, href: `${base}/classes` },
 		{ label: 'Teams', value: d.stats.teams, href: `${base}/teams` },
 		{ label: 'Skills in curriculum', value: d.stats.skills, href: `${base}/curriculum` },
-		{ label: 'Skills mastered (30 days)', value: d.stats.mastered30, href: null }
+		{ label: 'Mastered (30 days)', value: d.stats.mastered30, href: null }
 	]);
 
 	// "Today" is the viewer's own day: computed in the browser, not on the server.
@@ -25,9 +25,21 @@
 		const today = d.classes.filter((c) => meetsToday(c.meetings, now!));
 		return { title: "Today's classes", items: byNextMeeting(today, now) };
 	});
+	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 	const todaysTimes = (ms: { weekday: number; startTime: string; durationMinutes: number }[]) =>
 		now ? ms.filter((m) => m.weekday === isoWeekday(now!)) : [];
 </script>
+
+{#snippet progress(g: { avg: number; athleteCount: number })}
+	<div class="w-32 shrink-0">
+		{#if g.athleteCount}
+			<ProgressBar size="sm" mastered={g.avg} total={100} />
+			<p class="mt-1 text-right text-xs whitespace-nowrap text-slate-500">
+				Avg. {g.avg}% of level
+			</p>
+		{/if}
+	</div>
+{/snippet}
 
 {#if d.stats.athletes === 0}
 	<div class="mt-6 card p-6">
@@ -67,52 +79,54 @@
 	{/each}
 </div>
 
-<div class="mt-6 grid gap-6 lg:grid-cols-3">
+<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
 	<div class="space-y-6 lg:col-span-2">
-		{#if classList.items.length || d.myClasses.length}
-			<section class="card">
-				<div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-					<h2 class="font-semibold">{classList.title}</h2>
-					<a href="{base}/classes" class="text-xs text-indigo-600 hover:underline">All classes</a>
-				</div>
-				<ul class="divide-y divide-slate-100">
-					{#each classList.items as c (c.id)}
-						{@const today = todaysTimes(c.meetings)}
-						<li>
-							<a
-								href="{base}/classes/{c.id}"
-								class="flex items-center gap-4 px-4 py-3 text-sm hover:bg-slate-50"
-							>
-								<div class="min-w-0 flex-1">
-									<p class="font-medium">
-										{c.name}
-										{#if today.length}<span
-												class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 uppercase"
-												>Today</span
-											>{/if}
-									</p>
-									<p class="text-xs text-slate-500">
-										{(today.length ? today : c.meetings).map(formatMeeting).join(', ') ||
-											'No meeting times'} · {c.athleteCount} athletes{c.ready
-											? ` · ${c.ready} ready to move up`
-											: ''}
-									</p>
-								</div>
-								<div class="w-32">
-									<ProgressBar size="sm" mastered={c.avg} total={100} />
-									<p class="mt-1 text-right text-xs text-slate-500">{c.avg}% of level</p>
-								</div>
-							</a>
-						</li>
-					{:else}
-						<li class="px-4 py-6 text-center muted">No classes today.</li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
-
 		<section class="card">
 			<div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+				<h2 class="font-semibold">{classList.title}</h2>
+				<a href="{base}/classes" class="text-xs text-indigo-600 hover:underline">All classes</a>
+			</div>
+			<ul class="divide-y divide-slate-100">
+				{#each classList.items as c (c.id)}
+					{@const today = todaysTimes(c.meetings)}
+					<li>
+						<a
+							href="{base}/classes/{c.id}"
+							class="flex items-center gap-4 px-4 py-3 text-sm hover:bg-slate-50"
+						>
+							<div class="min-w-0 flex-1">
+								<p class="font-medium">
+									{c.name}
+									{#if today.length}<span
+											class="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 uppercase"
+											>Today</span
+										>{/if}
+								</p>
+								<p class="text-xs text-slate-500">
+									{(today.length ? today : c.meetings).map(formatMeeting).join(', ') ||
+										'No meeting times'} · {plural(c.athleteCount, 'athlete')}{c.ready
+										? ` · ${c.ready} ready to move up`
+										: ''}
+								</p>
+							</div>
+							{@render progress(c)}
+						</a>
+					</li>
+				{:else}
+					<li class="px-4 py-6 text-center muted">
+						{d.classes.length ? 'No classes today.' : 'No classes yet.'}
+						<a href="{base}/classes" class="text-indigo-600 hover:underline"
+							>{d.classes.length ? 'See all classes' : 'Create one'}</a
+						>
+					</li>
+				{/each}
+			</ul>
+		</section>
+
+		<section class="card">
+			<div
+				class="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-slate-100 px-4 py-3"
+			>
 				<h2 class="font-semibold">Ready to move up</h2>
 				<span class="text-xs text-slate-500">Mastered every skill in their level</span>
 			</div>
@@ -122,11 +136,12 @@
 						<li>
 							<a
 								href="{base}/athletes/{a.id}"
-								class="flex items-center justify-between px-4 py-3 text-sm hover:bg-slate-50"
+								class="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-slate-50"
 							>
-								<span class="font-medium">{a.name}</span>
-								<span class="text-slate-500"
-									>{a.level} → <span class="font-medium text-emerald-700">{a.next}</span></span
+								<span class="font-medium whitespace-nowrap">{a.name}</span>
+								<span class="text-right text-slate-500"
+									>{a.level} →
+									<span class="font-medium whitespace-nowrap text-emerald-700">{a.next}</span></span
 								>
 							</a>
 						</li>
@@ -158,12 +173,11 @@
 												>My team</span
 											>{/if}
 									</p>
-									<p class="text-xs text-slate-500">{t.athleteCount} athletes</p>
+									<p class="text-xs text-slate-500">
+										{t.athleteCount ? plural(t.athleteCount, 'athlete') : 'No athletes yet'}
+									</p>
 								</div>
-								<div class="w-32">
-									<ProgressBar size="sm" mastered={t.avg} total={100} />
-									<p class="mt-1 text-right text-xs text-slate-500">{t.avg}% of level</p>
-								</div>
+								{@render progress(t)}
 							</a>
 						</li>
 					{/each}

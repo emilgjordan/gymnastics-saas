@@ -54,6 +54,7 @@
 		<h1 class="page-title">Hi, {p.athlete.name.split(' ')[0]}! 👋</h1>
 		<p class="mt-1 muted">
 			{cards.length ? cards.map((x) => x.title).join(' · ') : 'No level assigned yet'}
+			· {totalMastered} skill{totalMastered === 1 ? '' : 's'} mastered
 		</p>
 
 		{#if p.groups.length}
@@ -69,7 +70,9 @@
 								<p class="text-xs text-slate-500">
 									{g.kind === 'class' ? 'Class' : 'Team'}{g.levelId && levelById.get(g.levelId)
 										? ` · ${levelById.get(g.levelId)?.label}`
-										: ''}{g.coaches.length ? ` · Coach ${g.coaches.join(', ')}` : ''}
+										: ''}{g.coaches.length
+										? ` · ${g.coaches.length === 1 ? 'Coach' : 'Coaches'} ${g.coaches.join(', ')}`
+										: ''}
 								</p>
 							</div>
 							<p class="text-slate-700">
@@ -81,10 +84,10 @@
 			</section>
 		{/if}
 
-		<div class="mt-6 grid gap-4 md:grid-cols-3">
+		<div class="mt-6 grid gap-4 {cards.length > 1 ? 'md:grid-cols-2' : ''}">
 			{#each cards as x (x.programId)}
 				{@const prog = x.prog}
-				<div class="card p-5 md:col-span-2">
+				<div class="card p-5">
 					<p class="text-xs font-medium text-slate-500">Progress in {x.title}</p>
 					<p class="mt-1 text-3xl font-semibold">{prog.percent}%</p>
 					<div class="mt-3">
@@ -102,14 +105,10 @@
 					{/if}
 				</div>
 			{:else}
-				<div class="card p-5 md:col-span-2">
+				<div class="card p-5">
 					<p class="text-sm text-slate-600">Your coach hasn't set your level yet.</p>
 				</div>
 			{/each}
-			<div class="card p-5 md:col-start-3 md:row-start-1">
-				<p class="text-xs font-medium text-slate-500">Skills mastered (all levels)</p>
-				<p class="mt-1 text-3xl font-semibold">{totalMastered}</p>
-			</div>
 		</div>
 
 		{#if working.length}

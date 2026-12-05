@@ -37,8 +37,7 @@ import { str } from './util';
 import { isStatus } from '$lib/progress';
 import { sortMeetings, type Meeting } from '$lib/schedule';
 
-export const kindPath: Record<GroupKind, string> = { team: 'teams', class: 'classes' };
-export const kindLabel: Record<GroupKind, string> = { team: 'Team', class: 'Class' };
+import { kindLabel, kindPath } from '$lib/groups';
 
 export async function getGroup(gymId: string, groupId: string, kind?: GroupKind) {
 	const [g] = await db
@@ -183,6 +182,7 @@ export async function listGroups(
 			description: g.description,
 			levelId: g.levelId,
 			levelLabel: g.levelId ? (lvl.get(g.levelId)?.label ?? null) : null,
+			levelName: g.levelId ? (lvl.get(g.levelId)?.name ?? null) : null,
 			programId: g.levelId ? (lvl.get(g.levelId)?.programId ?? null) : null,
 			minAge: g.minAge,
 			maxAge: g.maxAge,
@@ -739,12 +739,22 @@ export async function loadGroupPage(event: RequestEvent, kind: GroupKind) {
 		view.catch(() => {});
 		redirect(303, `/g/${gymId}/${kindPath[g.kind]}/${g.id}`);
 	}
-	const [lvl] = g.levelId
-		? await db
-				.select({ name: level.name, programId: level.programId })
-				.from(level)
-				.where(and(eq(level.id, g.levelId), eq(level.gymId, gymId)))
-		: [];
+	const [[lvl], meetings] = await Promise.all([
+		g.levelId
+			? db
+					.select({ name: level.name, programId: level.programId })
+					.from(level)
+					.where(and(eq(level.id, g.levelId), eq(level.gymId, gymId)))
+			: Promise.resolve([]),
+		db
+			.select({
+				weekday: groupMeeting.weekday,
+				startTime: groupMeeting.startTime,
+				durationMinutes: groupMeeting.durationMinutes
+			})
+			.from(groupMeeting)
+			.where(eq(groupMeeting.groupId, g.id))
+	]);
 	return {
 		group: {
 			id: g.id,
@@ -755,7 +765,8 @@ export async function loadGroupPage(event: RequestEvent, kind: GroupKind) {
 			levelName: lvl?.name ?? null,
 			minAge: g.minAge,
 			maxAge: g.maxAge,
-			archivedAt: g.archivedAt
+			archivedAt: g.archivedAt,
+			meetings: sortMeetings(meetings)
 		},
 		view
 	};

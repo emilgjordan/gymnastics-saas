@@ -61,6 +61,12 @@ export function timeLabel(d: Date | string) {
 	return new Date(d).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-export function shortDate(d: Date | string) {
-	return new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+/** "Nov 15", or "Nov 15, 2025" when not this year. The one date format for the whole app. */
+export function shortDate(d: Date | string, now = new Date()) {
+	const x = new Date(d);
+	return x.toLocaleDateString(undefined, {
+		day: 'numeric',
+		month: 'short',
+		year: x.getFullYear() === now.getFullYear() ? undefined : 'numeric'
+	});
 }

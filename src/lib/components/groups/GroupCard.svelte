@@ -1,10 +1,27 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
 	import { formatMeeting, meetsToday } from '$lib/schedule';
 	import type { GroupSummary } from '$lib/server/groups';
 
-	let { g, href }: { g: GroupSummary; href: string } = $props();
-	const today = $derived(meetsToday(g.meetings));
+	let {
+		g,
+		href,
+		showProgram = true
+	}: {
+		g: GroupSummary;
+		href: string;
+		/** False when the list already groups cards under a program heading. */
+		showProgram?: boolean;
+	} = $props();
+
+	// "Today" is the viewer's own day, so it is worked out in the browser, not on the server.
+	let now = $state<Date | null>(null);
+	onMount(() => (now = new Date()));
+	const today = $derived(now ? meetsToday(g.meetings, now) : false);
+	const levelText = $derived(
+		(showProgram ? g.levelLabel : g.levelName) ?? (g.kind === 'team' ? 'Mixed levels' : 'No level')
+	);
 </script>
 
 <a {href} class="block card p-5 hover:border-indigo-300">
@@ -22,8 +39,7 @@
 		</div>
 	</div>
 	<p class="muted">
-		{g.levelLabel ?? (g.kind === 'team' ? 'Mixed levels' : 'No level')}{g.minAge !== null ||
-		g.maxAge !== null
+		{levelText}{g.minAge !== null || g.maxAge !== null
 			? ` · ages ${g.minAge ?? '?'}–${g.maxAge ?? '?'}`
 			: ''}
 	</p>
@@ -32,15 +48,15 @@
 	{/if}
 	{#if g.description}<p class="mt-1 text-xs text-slate-500">{g.description}</p>{/if}
 	<p class="mt-3 text-sm text-slate-600">
-		{g.athleteCount} athlete{g.athleteCount === 1 ? '' : 's'}{g.ready
-			? ` · ${g.ready} ready to move up`
-			: ''}
+		{g.athleteCount
+			? `${g.athleteCount} athlete${g.athleteCount === 1 ? '' : 's'}`
+			: 'No athletes yet'}{g.ready ? ` · ${g.ready} ready to move up` : ''}
 	</p>
 	<p class="text-xs text-slate-500">
 		{g.coaches.length ? `Coaches: ${g.coaches.join(', ')}` : 'No coach assigned'}
 	</p>
-	{#if !g.archivedAt}
+	{#if !g.archivedAt && g.athleteCount}
 		<div class="mt-4"><ProgressBar size="sm" mastered={g.avg} total={100} /></div>
-		<p class="mt-1 text-xs text-slate-500">Avg. {g.avg}% through their level</p>
+		<p class="mt-1 text-xs text-slate-500">Avg. {g.avg}% of level</p>
 	{/if}
 </a>

@@ -130,35 +130,6 @@ export const skill = pgTable(
 	(t) => [index('skill_gym_idx').on(t.gymId), index('skill_level_idx').on(t.levelId)]
 );
 
-/** @deprecated Replaced by `group` (kind 'team', same ids). Dropped in a follow-up migration. */
-export const team = pgTable(
-	'team',
-	{
-		id: id(),
-		gymId: text('gym_id')
-			.notNull()
-			.references(() => gym.id, { onDelete: 'cascade' }),
-		name: text('name').notNull(),
-		description: text('description'),
-		createdAt: createdAt()
-	},
-	(t) => [index('team_gym_idx').on(t.gymId)]
-);
-
-/** @deprecated Replaced by `groupCoach`. Dropped in a follow-up migration. */
-export const teamCoach = pgTable(
-	'team_coach',
-	{
-		teamId: text('team_id')
-			.notNull()
-			.references(() => team.id, { onDelete: 'cascade' }),
-		memberId: text('member_id')
-			.notNull()
-			.references(() => member.id, { onDelete: 'cascade' })
-	},
-	(t) => [primaryKey({ columns: [t.teamId, t.memberId] })]
-);
-
 export const athlete = pgTable(
 	'athlete',
 	{
@@ -168,10 +139,6 @@ export const athlete = pgTable(
 			.references(() => gym.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		birthYear: integer('birth_year'),
-		/** @deprecated Replaced by `groupMember`. Dropped in a follow-up migration. */
-		teamId: text('team_id').references(() => team.id, { onDelete: 'set null' }),
-		/** @deprecated Replaced by `athleteLevel`. Dropped in a follow-up migration. */
-		levelId: text('level_id').references(() => level.id, { onDelete: 'set null' }),
 		/** Login linked to this athlete once they accept an invite. */
 		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
 		notes: text('notes'),

@@ -4,6 +4,7 @@
 	import Streamed from '$lib/components/Streamed.svelte';
 	import ListSkeleton from '$lib/components/skeletons/ListSkeleton.svelte';
 	import { submit } from '$lib/forms';
+	import { shortDate } from '$lib/history';
 	let { data, form } = $props();
 	let copiedId = $state<string | null>(null);
 	const base = $derived(`/g/${data.gym.id}`);
@@ -22,7 +23,7 @@
 
 <h1 class="page-title">Coaches & staff</h1>
 <p class="mt-1 muted">
-	Owners can manage everything. Coaches can manage athletes, teams and skill progress.
+	Owners can manage everything. Coaches can manage athletes, classes, teams and skill progress.
 </p>
 
 <div class="mt-4"><FormError message={form?.message} /></div>
@@ -67,9 +68,7 @@
 							<button class="btn-secondary btn-sm" onclick={() => copy(i.id, i.url)}
 								>{copiedId === i.id ? 'Copied!' : 'Copy'}</button
 							>
-							<span class="text-xs text-slate-400"
-								>expires {new Date(i.expiresAt).toLocaleDateString()}</span
-							>
+							<span class="text-xs text-slate-400">expires {shortDate(i.expiresAt)}</span>
 							<form
 								method="POST"
 								action="?/revoke"

@@ -53,24 +53,34 @@
 		onNote?: (skillId: string) => SubmitFunction;
 	} = $props();
 
+	const isCurrent = (id: string) => Object.values(currentLevelIds).includes(id);
+	// Levels with no skills (and programs left with no levels) are hidden, unless it is the
+	// athlete's own level: there is nothing to track in them.
+	const shownLevels = $derived.by(() => {
+		const withSkills = new Set(skills.map((s) => s.levelId));
+		return levels.filter((l) => withSkills.has(l.id) || isCurrent(l.id));
+	});
+	const shownPrograms = $derived(
+		programs.filter((p) => shownLevels.some((l) => l.programId === p.id))
+	);
+
 	// Program tabs only show with more than one program. Start on the first program the
 	// athlete has a level in, at that level.
 	// svelte-ignore state_referenced_locally
 	let selectedProgram = $state(
-		programs.find((p) => currentLevelIds[p.id])?.id ?? programs[0]?.id ?? null
+		shownPrograms.find((p) => currentLevelIds[p.id])?.id ?? shownPrograms[0]?.id ?? null
 	);
 	// svelte-ignore state_referenced_locally
 	let selected = $state(
 		(selectedProgram && currentLevelIds[selectedProgram]) ||
-			levels.find((l) => l.programId === selectedProgram)?.id ||
+			shownLevels.find((l) => l.programId === selectedProgram)?.id ||
 			null
 	);
-	const programLevels = $derived(levels.filter((l) => l.programId === selectedProgram));
-	const isCurrent = (id: string) => Object.values(currentLevelIds).includes(id);
+	const programLevels = $derived(shownLevels.filter((l) => l.programId === selectedProgram));
 
 	function pickProgram(id: string) {
 		selectedProgram = id;
-		selected = currentLevelIds[id] ?? levels.find((l) => l.programId === id)?.id ?? null;
+		selected = currentLevelIds[id] ?? shownLevels.find((l) => l.programId === id)?.id ?? null;
 	}
 	let filter = $state<'all' | SkillStatus>('all');
 	let editingNote = $state<string | null>(null);
@@ -123,16 +133,14 @@
 		working: 'bg-amber-500 text-white',
 		mastered: 'bg-emerald-600 text-white'
 	};
-
-	const fmt = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString() : '');
 </script>
 
-{#if levels.length === 0}
+{#if shownLevels.length === 0}
 	<p class="muted">No levels have been set up yet.</p>
 {:else}
-	{#if programs.length > 1}
-		<div class="mb-3 inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-sm">
-			{#each programs as p (p.id)}
+	{#if shownPrograms.length > 1}
+		<div class="mb-3 inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-slate-100 p-1 text-sm">
+			{#each shownPrograms as p (p.id)}
 				<button
 					type="button"
 					class="rounded-md px-3 py-1.5 font-medium {selectedProgram === p.id
@@ -143,13 +151,15 @@
 			{/each}
 		</div>
 	{/if}
-	<div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2">
+	<!-- Scrolls sideways; the padding keeps the selected ring and focus outline from being clipped. -->
+	<div class="-mx-1.5 -mt-1.5 flex gap-2 overflow-x-auto px-1.5 pt-1.5 pb-2">
 		{#each programLevels as l (l.id)}
 			{@const p = perLevel[l.id]}
 			<button
 				type="button"
 				onclick={() => (selected = l.id)}
-				class="min-w-36 shrink-0 rounded-xl border px-3 py-2.5 text-left transition {selected ===
+				aria-pressed={selected === l.id}
+				class="min-w-36 shrink-0 rounded-xl border px-3 py-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 {selected ===
 				l.id
 					? 'border-indigo-500 bg-indigo-50 ring-1 ring-indigo-500'
 					: 'border-slate-200 bg-white hover:border-slate-300'}"
@@ -279,7 +289,7 @@
 											<span class="text-slate-400 not-italic">· {shortDate(note.at)}</span></span
 										>{/if}
 									{#if st === 'mastered' && rec?.masteredAt}<span
-											>Mastered {fmt(rec.masteredAt)}</span
+											>Mastered {shortDate(rec.masteredAt)}</span
 										>{/if}
 									{#if editable}
 										<button

@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { athlete, member } from '$lib/server/db/schema';
+import { athlete } from '$lib/server/db/schema';
 import { levelProgressFor } from '$lib/server/athletes';
 import { listGroups } from '$lib/server/groups';
 import { masteredSince, recentActivity } from '$lib/server/activity';
@@ -14,12 +14,8 @@ export const load: PageServerLoad = ({ locals, params }) => {
 };
 
 async function loadDashboard(gymId: string, memberId: string) {
-	const [athletes, coachCount, activity, mastered30, g] = await Promise.all([
+	const [athletes, activity, mastered30, g] = await Promise.all([
 		db.select({ id: athlete.id, name: athlete.name }).from(athlete).where(eq(athlete.gymId, gymId)),
-		db
-			.select({ n: sql<number>`count(*)::int` })
-			.from(member)
-			.where(and(eq(member.gymId, gymId), sql`${member.role} <> 'student'`)),
 		recentActivity(gymId, { limit: 12 }),
 		masteredSince(gymId, new Date(Date.now() - 30 * 86400_000)),
 		listGroups(gymId, { archived: false, memberId })
@@ -56,7 +52,6 @@ async function loadDashboard(gymId: string, memberId: string) {
 			athletes: athletes.length,
 			classes: classes.length,
 			teams: teams.length,
-			coaches: coachCount[0]?.n ?? 0,
 			mastered30,
 			skills: curriculum.skills.length
 		},

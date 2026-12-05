@@ -9,6 +9,8 @@
 	import GroupCard from './GroupCard.svelte';
 	import GroupFields from './GroupFields.svelte';
 	import { byNextMeeting } from '$lib/schedule';
+	import { kindPath } from '$lib/groups';
+	import { onMount } from 'svelte';
 
 	type Data = ReturnType<typeof loadGroupList> & {
 		gym: { id: string; name: string };
@@ -18,10 +20,13 @@
 
 	let showAdd = $state(false);
 	const base = $derived(`/g/${data.gym.id}`);
-	const path = $derived(kind === 'class' ? 'classes' : 'teams');
+	const path = $derived(kindPath[kind]);
 	const title = $derived(kind === 'class' ? 'Classes' : 'Teams');
 	const word = $derived(kind === 'class' ? 'class' : 'team');
 	const plural = $derived(kind === 'class' ? 'classes' : 'teams');
+	// "My classes" are ordered by the viewer's own clock, so only once the page is in the browser.
+	let now = $state<Date | null>(null);
+	onMount(() => (now = new Date()));
 </script>
 
 <svelte:head><title>{title} · {data.gym.name}</title></svelte:head>
@@ -97,7 +102,12 @@
 			</div>
 		{/snippet}
 		{#snippet children(l)}
-			{@const mine = byNextMeeting(l.groups.filter((g) => g.mine))}
+			{@const mine = now
+				? byNextMeeting(
+						l.groups.filter((g) => g.mine),
+						now
+					)
+				: l.groups.filter((g) => g.mine)}
 			{@const multi = l.curriculum.programs.length > 1}
 			{#if l.groups.length === 0}
 				<Empty title={data.archived ? `No archived ${plural}` : `No ${plural} yet`}>
@@ -119,7 +129,11 @@
 						{#if gs.length}
 							<h3 class="mt-6 mb-3 text-sm font-semibold text-slate-500">{p.name}</h3>
 							<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-								{#each gs as g (g.id)}<GroupCard {g} href="{base}/{path}/{g.id}" />{/each}
+								{#each gs as g (g.id)}<GroupCard
+										{g}
+										href="{base}/{path}/{g.id}"
+										showProgram={false}
+									/>{/each}
 							</div>
 						{/if}
 					{/each}

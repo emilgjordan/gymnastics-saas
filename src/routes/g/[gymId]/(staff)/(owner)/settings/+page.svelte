@@ -29,8 +29,8 @@
 <form method="POST" action="?/delete" class="mt-6 max-w-xl space-y-4 card border-red-200 p-6">
 	<h2 class="font-semibold text-red-700">Delete gym</h2>
 	<p class="text-sm text-slate-600">
-		Permanently deletes this gym with all of its teams, athletes, curriculum and progress history.
-		This cannot be undone.
+		Permanently deletes this gym with all of its classes, teams, athletes, curriculum and progress
+		history. This cannot be undone.
 	</p>
 	<FormError message={form?.deleteMessage} />
 	<div>

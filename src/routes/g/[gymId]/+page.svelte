@@ -16,13 +16,13 @@
 		<h1 class="page-title">Dashboard</h1>
 		<p class="mt-1 muted">Welcome back, {data.user?.name?.split(' ')[0]}.</p>
 	</div>
-	<a href="{base}/athletes?new=1" class="btn-primary">Add athlete</a>
+	<a href="{base}/athletes?new=1" class="btn-primary">Add athletes</a>
 </div>
 
 <Streamed promise={data.dashboard}>
 	{#snippet skeleton()}
 		<div class="mt-6"><StatTiles /></div>
-		<div class="mt-6 grid gap-6 lg:grid-cols-3">
+		<div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
 			<div class="space-y-6 lg:col-span-2">
 				<ListSkeleton rows={3} />
 				<ListSkeleton rows={4} />
