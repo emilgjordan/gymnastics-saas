@@ -1,4 +1,4 @@
-# Salto
+# Chalkboard
 
 ## Product plan (read first)
 
