@@ -60,6 +60,14 @@ npm run dev
 
 Open http://localhost:5173.
 
+### Email
+
+The app sends password reset emails through [Resend](https://resend.com). Locally you can leave
+`RESEND_API_KEY` blank: each email, including its reset link, is printed to the `npm run dev`
+console instead. To send for real, set `RESEND_API_KEY` to a sending-only key for a domain verified
+in Resend. `EMAIL_FROM` and `EMAIL_REPLY_TO` are optional (see `.env.example` for the defaults).
+In production, set all three on the host (for Vercel: Project → Settings → Environment Variables).
+
 ### Demo accounts (after `npm run db:seed`)
 
 All use the password `password123`:

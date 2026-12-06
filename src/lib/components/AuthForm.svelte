@@ -14,7 +14,15 @@
 	} = $props();
 
 	let loading = $state(false);
-	const qs = $derived(page.url.search);
+	// Keep ?next= and friends when moving between auth pages, but not the one-off notice.
+	const qs = $derived.by(() => {
+		const s = [...page.url.searchParams]
+			.filter(([k]) => k !== 'reset')
+			.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+			.join('&');
+		return s ? `?${s}` : '';
+	});
+	const passwordReset = $derived(mode === 'login' && page.url.searchParams.has('reset'));
 	const extra = $derived(qs ? '&' + qs.slice(1) : '');
 	const other = $derived(mode === 'login' ? `/signup${qs}` : `/login${qs}`);
 </script>
@@ -36,6 +44,13 @@
 		};
 	}}
 >
+	{#if passwordReset && !form?.message}
+		<p
+			class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 ring-1 ring-emerald-200 ring-inset"
+		>
+			Password updated, please sign in.
+		</p>
+	{/if}
 	<FormError message={form?.message} />
 	{#if mode === 'signup'}
 		<div>
@@ -63,7 +78,15 @@
 		/>
 	</div>
 	<div>
-		<label class="label" for="password">Password</label>
+		<div class="flex items-baseline justify-between">
+			<label class="label" for="password">Password</label>
+			{#if mode === 'login'}
+				<a
+					href="/forgot-password{qs}"
+					class="text-sm font-medium text-indigo-600 hover:text-indigo-500">Forgot password?</a
+				>
+			{/if}
+		</div>
 		<input
 			class="input"
 			id="password"

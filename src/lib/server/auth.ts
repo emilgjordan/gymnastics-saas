@@ -3,7 +3,9 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { env } from '$env/dynamic/private';
 import { getRequestEvent } from '$app/server';
+import { waitUntil } from '@vercel/functions';
 import { db } from '$lib/server/db';
+import { resetPasswordEmail, sendEmail } from '$lib/server/email';
 
 export const githubEnabled = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET);
 
@@ -18,7 +20,30 @@ export const auth = betterAuth({
 	),
 	secret: env.BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, { provider: 'pg' }),
-	emailAndPassword: { enabled: true, minPasswordLength: 8 },
+	emailAndPassword: {
+		enabled: true,
+		minPasswordLength: 8,
+		resetPasswordTokenExpiresIn: 60 * 60, // 1 hour; the email says so
+		revokeSessionsOnPasswordReset: true,
+		sendResetPassword: async ({ user, url }) => {
+			await sendEmail(resetPasswordEmail(user, url));
+		}
+	},
+	advanced: {
+		// Send emails after the response so a reset request takes the same time whether
+		// or not the account exists. On Vercel, waitUntil keeps the function alive until
+		// the send finishes; elsewhere (Node server, dev) it's a no-op and the promise
+		// simply runs on. Better Auth catches and logs failures.
+		backgroundTasks: { handler: waitUntil }
+	},
+	rateLimit: {
+		// Defaults (on in production, 100 requests / 10s per IP) plus tighter limits for
+		// the reset endpoints. Only applies to requests that go through auth.handler.
+		customRules: {
+			'/request-password-reset': { window: 60, max: 3 },
+			'/reset-password': { window: 60, max: 5 }
+		}
+	},
 	// Cache the session in a signed cookie so most requests (including hover
 	// preloads) don't need a database round-trip to resolve the user.
 	session: { cookieCache: { enabled: true, maxAge: 5 * 60 } },
