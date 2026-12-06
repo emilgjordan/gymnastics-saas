@@ -1,12 +1,9 @@
 import { Resend } from 'resend';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
+import { APP_NAME } from '$lib';
 
-/**
- * Product name used in outgoing email. The product is moving from Salto to
- * Chalkboard (pending trademark clearance); change it here only.
- */
-export const EMAIL_BRAND = 'Chalkboard';
+const EMAIL_BRAND = APP_NAME;
 
 const DEFAULT_FROM = `${EMAIL_BRAND} <noreply@chalkboardgym.com>`;
 const DEFAULT_REPLY_TO = 'support@chalkboardgym.com';
