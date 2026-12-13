@@ -1,4 +1,9 @@
-"""Combine extracted MAG/WAG/vault data into src/lib/server/cop/cop-2025-2028.json."""
+"""Combine extracted MAG/WAG/vault data into src/lib/server/cop/cop-2025-2028.json.
+
+Only facts are written: discipline, apparatus, group, element number, value and the names an
+element carries. FIG's own description text is used here to find those names, then dropped. The
+descriptions shown in the app are Chalkboard's own words, kept by hand in descriptions.json next to
+the output file; this script lists any element that doesn't have one yet."""
 import json,re,sys,os
 sys.path.insert(0,os.path.dirname(__file__))
 from clean import clean,junk
@@ -21,7 +26,7 @@ for o in mag+wag+vault:
     id_=f"{o['discipline']}-{ABBR[o['apparatus']]}-{code}"
     if id_ in seen: print('dup',id_); continue
     seen.add(id_)
-    e={'id':id_,'discipline':o['discipline'],'apparatus':o['apparatus'],'group':eg,'groupName':o.get('egName'),'code':code,'value':o['value'],'description':t,'names':names}
+    e={'id':id_,'discipline':o['discipline'],'apparatus':o['apparatus'],'group':eg,'groupName':o.get('egName'),'code':code,'value':o['value'],'names':names}
     if o.get('dance'): e['dance']=True
     out.append(e)
 def key(o):
@@ -32,5 +37,10 @@ def key(o):
 out.sort(key=key)
 meta={'source':'FIG Code of Points 2025–2028, Men’s and Women’s Artistic Gymnastics (www.gymnastics.sport)','count':len(out)}
 json.dump({'meta':meta,'elements':out},open(OUT,'w'),ensure_ascii=False,separators=(',',':'))
+own=json.load(open(os.path.join(os.path.dirname(OUT),'descriptions.json')))
+missing=[o['id'] for o in out if not own.get(o['id'])]
+if missing: print(f'{len(missing)} elements need a description in descriptions.json:',' '.join(missing))
+unused=sorted(set(own)-{o['id'] for o in out})
+if unused: print('descriptions.json has ids no longer in the Code:',' '.join(unused))
 from collections import Counter
 print(len(out),Counter((o['discipline'],o['apparatus']) for o in out))

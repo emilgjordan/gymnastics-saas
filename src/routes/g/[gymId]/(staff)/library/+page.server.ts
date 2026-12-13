@@ -3,7 +3,16 @@ import { and, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { apparatus as eventTable, level, skill } from '$lib/server/db/schema';
 import { getCurriculum } from '$lib/server/athletes';
-import { copApparatus, copElements, copMeta, getCopElement, valueLabel } from '$lib/server/cop';
+import {
+	copApparatus,
+	copElements,
+	copMeta,
+	copRef,
+	copRefOf,
+	getCopElement,
+	skillName,
+	valueLabel
+} from '$lib/server/cop';
 import { owner } from '$lib/server/guards';
 import { str } from '$lib/server/util';
 import type { Actions, PageServerLoad } from './$types';
@@ -60,20 +69,23 @@ export const actions: Actions = {
 		}
 
 		const current = await db
-			.select({ name: skill.name, sortOrder: skill.sortOrder })
+			.select({ name: skill.name, description: skill.description, sortOrder: skill.sortOrder })
 			.from(skill)
 			.where(and(eq(skill.levelId, levelId), eq(skill.apparatusId, eventId)));
+		// An element is already there if a skill carries its FIG reference (whatever the skill is
+		// called now) or has the exact name it would get.
+		const refs = new Set(current.map((s) => copRefOf(s.description)).filter(Boolean));
 		const names = new Set(current.map((s) => s.name.toLowerCase()));
 		let order = current.reduce((m, s) => Math.max(m, s.sortOrder + 1), 0);
 
 		const rows = elements
-			.filter((e) => !names.has(e.description.toLowerCase()))
+			.filter((e) => !refs.has(copRef(e)) && !names.has(skillName(e).toLowerCase()))
 			.map((e) => ({
 				gymId,
 				levelId,
 				apparatusId: eventId,
-				name: e.description,
-				description: `FIG ${e.discipline} ${e.apparatus} ${e.code} · ${valueLabel(e)}`,
+				name: skillName(e),
+				description: `${copRef(e)} · ${valueLabel(e)}`,
 				sortOrder: order++
 			}));
 		if (rows.length) await db.insert(skill).values(rows);
