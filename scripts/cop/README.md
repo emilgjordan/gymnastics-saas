@@ -1,7 +1,13 @@
 # FIG Code of Points extraction
 
 Regenerates `src/lib/server/cop/cop-2025-2028.json` (the Skill library) from the official
-FIG PDFs. Requires Python 3 with `pdfplumber` (`pip install pdfplumber`) and `pdftotext`.
+FIG PDFs. That file holds facts only: discipline, apparatus, element group, element number,
+value and the names an element carries. It doesn't hold FIG's description text.
+
+The descriptions the app shows are Chalkboard's own short coaching descriptions, kept by hand in
+`src/lib/server/cop/descriptions.json` (element id → text). Write new ones in plain coaching
+language; don't copy or closely paraphrase the Code's wording. `build.py` lists any element that
+has no description yet, and the app refuses to start until every element has one. Requires Python 3 with `pdfplumber` (`pip install pdfplumber`) and `pdftotext`.
 
 ```sh
 cd scripts/cop

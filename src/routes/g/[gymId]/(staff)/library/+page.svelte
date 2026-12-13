@@ -3,7 +3,7 @@
 	import { navigating, page } from '$app/state';
 	import FormError from '$lib/components/FormError.svelte';
 	import Bone from '$lib/components/skeletons/Bone.svelte';
-	import { matchEvent } from '$lib/cop';
+	import { copRef, matchEvent } from '$lib/cop';
 	import { submit } from '$lib/forms';
 	import { latest } from '$lib/latest.svelte';
 
@@ -71,8 +71,6 @@
 	// Vault elements have a fixed score instead of a letter; men's are stored as "2.4", women's
 	// as "1.60". Show both with two decimals.
 	const showValue = (v: string | null) => (v && isVault ? Number(v).toFixed(2) : (v ?? ''));
-	// A few extracted descriptions end in a dangling dash ("Yamashita 1 —"); hide it on screen.
-	const tidy = (d: string) => d.replace(/\s*[—–-]\s*$/, '');
 	const valueOptions = $derived(
 		isVault ? [] : [...new Set(data.elements.map((e) => e.value ?? ''))].filter(Boolean).sort()
 	);
@@ -291,7 +289,7 @@
 		</thead>
 		<tbody class="divide-y divide-slate-100">
 			{#each filtered as e (e.id)}
-				{@const levelsIn = inCurriculum[e.description.toLowerCase()]}
+				{@const levelsIn = inCurriculum[copRef(e)]}
 				<tr class="align-top hover:bg-slate-50">
 					{#if canEdit}
 						<td class="px-4 py-2.5"
@@ -313,7 +311,10 @@
 						{#if e.value}{@render badge(e.value)}{/if}
 					</td>
 					<td class="px-3 py-2.5">
-						<p class="text-slate-800">{tidy(e.description)}</p>
+						<p class="text-slate-800">
+							{e.description}
+							{#if e.names.length}<span class="text-slate-500"> · {e.names.join(', ')}</span>{/if}
+						</p>
 						{#if (e.groupName && !group) || e.dance || levelsIn}
 							<div class="mt-0.5 flex flex-wrap gap-1.5 text-xs">
 								{#if e.groupName && !group}<span class="text-slate-400">{e.groupName}</span>{/if}
@@ -338,6 +339,7 @@
 </div>
 
 <p class="mt-4 text-xs text-slate-400">
-	Source: {data.source}. Descriptions are abbreviated as in the Code; always check the official
-	document and the latest FIG newsletters for the authoritative values.
+	Source: {data.source}. Element numbers, values and names come from the Code; the descriptions
+	are Chalkboard's own short summaries. Always check the official Code and the latest FIG
+	newsletters for the authoritative values and wording.
 </p>
