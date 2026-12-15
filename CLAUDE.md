@@ -1,17 +1,30 @@
 # Chalkboard
 
-## Product plan (read first)
+Gymnastics skill-tracking SaaS: SvelteKit, Postgres + Drizzle, Better Auth.
 
-The team's living product plan is a Claude Doc:
+## Start of every session
+
+1. A SessionStart hook (`.claude/hooks/sync-main.sh`) has already fetched and fast-forwarded local `main`;
+   its `sync-main:` line says what it did. If it reports main couldn't be updated, mention it to the user.
+2. Read [docs/STATE.md](docs/STATE.md): current state, architecture, decisions and what's next.
+3. For new work, create a branch (`claude/<short-name>`) from up-to-date `main`, or from `origin/main` if
+   main couldn't be updated. Never commit to main directly.
+
+Read [docs/LOG.md](docs/LOG.md) only when you need history (why something is the way it is, when it changed).
+
+Don't edit STATE.md or LOG.md during normal work; `/wrapup` updates them at the end, so parallel branches
+don't collide.
+
+## Product plan
+
+The team's shared plan with Owen and Emilio is a Claude Doc:
 https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq
 
-At the start of every session, read that doc with the Claude Docs tools (not web fetch).
-It covers what the service is and who it's for, the current roadmap and its order,
-feature plans, gymnastics domain notes, licensing/privacy constraints, and open questions.
-Follow its roadmap and decisions. If the code and the doc disagree about how something
-works today, the code wins; for where we're going, the doc wins. Don't edit the doc unless asked.
+Read it with the Claude Docs tools (never web fetch) when work touches direction, roadmap order,
+licensing/privacy, or anything STATE.md doesn't settle. For how things work today the code wins; for where
+we're going the doc wins. Don't edit it except through `/wrapup` or when asked.
 
-## Stack
+## End of session
 
-SvelteKit (adapter-node), Postgres + Drizzle (`src/lib/server/db/schema.ts`), Better Auth.
-FIG skill library data and extraction scripts: `src/lib/server/cop/`, `scripts/cop/`.
+The user runs `/wrapup` when the work is done, before merging. It updates STATE.md and LOG.md, commits and
+pushes the branch, opens or updates the PR, and refreshes the product plan. The user merges on GitHub.
