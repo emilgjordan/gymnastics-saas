@@ -11,6 +11,8 @@ Entries up to 2026-12-13 were moved here from the product plan's research log.
   `/wrapup` skill that updates both plus the product plan doc.
 - Added a SessionStart hook that fast-forwards local main; `/wrapup` now also commits, pushes and opens
   or updates the PR, marking unmerged work "in review" in STATE.md and the product doc.
+- Product doc: research log rows moved here; its "Context for Claude" line now points to STATE.md and LOG.md.
+- Next: merge this PR, then the pilot checklist (roster import first; the landing page promises it).
 
 ## 2026-12-13 — team decision
 
