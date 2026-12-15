@@ -11,6 +11,10 @@ what's next. Read this at the start of every session. `/wrapup` keeps it current
 **Precedence.** For how something works today, the code wins. For where we're going, the product plan
 wins. This file sits between: if it disagrees with either, fix this file.
 
+**Workflow.** A start hook syncs local `main`; each piece of work gets a `claude/<name>` branch; the user
+runs `/wrapup` before merging (updates this file and LOG.md, pushes, opens the PR, refreshes the product
+plan) and merges on GitHub.
+
 ## What Chalkboard is
 
 A web app a whole gym subscribes to so coaches track each athlete's skills, and athletes and parents see
@@ -40,17 +44,18 @@ parents most want to see progress).
 
 ## Code map
 
-| Where                                            | What                                                                                                                                                                                                                           |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/lib/server/db/schema.ts`                    | Tables: gym, member, program, level, apparatus, skill, athlete, athleteLevel, group, groupMeeting, groupMember, groupCoach, athleteSkill, skillLog, invite. Auth tables in `auth.schema.ts` (generated: `npm run auth:schema`) |
-| `src/lib/server/*.ts`                            | Domain modules: gyms, athletes, groups, history (+ historyPages, historyRoutes), invites, guards (role checks), email, auth, seedCurriculum, template, levelLabel, activity                                                    |
-| `src/lib/server/cop/`                            | FIG skill library: `cop-2025-2028.json` (1,301 MAG/WAG elements) + loader                                                                                                                                                      |
-| `scripts/cop/`                                   | Python extraction from the FIG Code of Points PDFs (PDFs and intermediate JSON are gitignored). See its README                                                                                                                 |
-| `src/routes/(auth)`                              | login, signup, forgot/reset password                                                                                                                                                                                           |
-| `src/routes/g/[gymId]/(staff)`                   | athletes (+ skill drawer/page, history), classes, teams, curriculum, library; `(owner)` settings and staff                                                                                                                     |
-| `src/routes/g/[gymId]/me`                        | Athlete/parent read-only view, per-skill and per-athlete history                                                                                                                                                               |
-| `src/routes/onboarding`, `invite/[token]`, `app` | Gym creation with starter programs, invite links, post-login redirect                                                                                                                                                          |
-| `.claude/landing-mockup/`                        | Design mockup for the landing page (untracked, reference only)                                                                                                                                                                 |
+| Where                                                               | What                                                                                                                                                                                                                           |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/lib/server/db/schema.ts`                                       | Tables: gym, member, program, level, apparatus, skill, athlete, athleteLevel, group, groupMeeting, groupMember, groupCoach, athleteSkill, skillLog, invite. Auth tables in `auth.schema.ts` (generated: `npm run auth:schema`) |
+| `src/lib/server/*.ts`                                               | Domain modules: gyms, athletes, groups, history (+ historyPages, historyRoutes), invites, guards (role checks), email, auth, seedCurriculum, template, levelLabel, activity                                                    |
+| `src/lib/server/cop/`                                               | FIG skill library: `cop-2025-2028.json` (1,301 MAG/WAG elements) + loader                                                                                                                                                      |
+| `scripts/cop/`                                                      | Python extraction from the FIG Code of Points PDFs (PDFs and intermediate JSON are gitignored). See its README                                                                                                                 |
+| `src/routes/(auth)`                                                 | login, signup, forgot/reset password                                                                                                                                                                                           |
+| `src/routes/g/[gymId]/(staff)`                                      | athletes (+ skill drawer/page, history), classes, teams, curriculum, library; `(owner)` settings and staff                                                                                                                     |
+| `src/routes/g/[gymId]/me`                                           | Athlete/parent read-only view, per-skill and per-athlete history                                                                                                                                                               |
+| `src/routes/onboarding`, `invite/[token]`, `app`                    | Gym creation with starter programs, invite links, post-login redirect                                                                                                                                                          |
+| `.claude/settings.json`, `.claude/hooks/`, `.claude/skills/wrapup/` | SessionStart hook that fast-forwards local main; the `/wrapup` end-of-session skill                                                                                                                                            |
+| `.claude/landing-mockup/`                                           | Design mockup for the landing page (untracked, reference only)                                                                                                                                                                 |
 
 ## Domain model (decided)
 

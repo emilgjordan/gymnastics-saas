@@ -9,6 +9,8 @@ Entries up to 2026-12-13 were moved here from the product plan's research log.
 
 - Set up the context system: `docs/STATE.md` (working notes), this log, slimmer `CLAUDE.md`, and the
   `/wrapup` skill that updates both plus the product plan doc.
+- Added a SessionStart hook that fast-forwards local main; `/wrapup` now also commits, pushes and opens
+  or updates the PR, marking unmerged work "in review" in STATE.md and the product doc.
 
 ## 2026-12-13 — team decision
 
