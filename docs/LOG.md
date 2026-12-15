@@ -1,0 +1,52 @@
+# Chalkboard — session log
+
+Append-only, newest first. One dated heading per session, a few lines each: what changed, what was
+decided, what's next. Don't rewrite old entries; correct them with a new one.
+
+Entries up to 2026-12-13 were moved here from the product plan's research log.
+
+## 2026-12-15
+
+- Set up the context system: `docs/STATE.md` (working notes), this log, slimmer `CLAUDE.md`, and the
+  `/wrapup` skill that updates both plus the product plan doc.
+
+## 2026-12-13 — team decision
+
+- Replaced FIG's copied element descriptions with Chalkboard's own (PR #11, live Dec 13); 26 descriptions
+  are flagged in the PR for a gymnast to check.
+- FIG permission email sent Dec 12, no reply yet. Still to do: link FIG's rules page in the library credit.
+- Added Vercel Web Analytics (PR #12).
+
+## 2026-12-11 — team decision
+
+- New landing page shipped (PR #10), copy rebuilt around the product plan for gym owners, families and
+  older athletes. Its setup steps promise roster import, so import should ship soon.
+- Added an open question: more than one login per athlete.
+
+## 2026-12-06 — team decision
+
+- Renamed the app and its emails to Chalkboard ahead of trademark clearance (PR #9).
+- Forgot password with Resend email shipped (PR #8). The site moved to www.chalkboardgym.com.
+
+## 2026-12-06 — name research + team decision
+
+- Renaming to Chalkboard pending trademark clearance; Salto conflicts with Salto Systems' US software marks.
+- Bought chalkboardgym.com; noreply@ (Resend) and support@ (Cloudflare forwarding) are working.
+
+## 2026-12-06 — team decision
+
+- Classes and groups shipped Dec 4 (PRs #6 and #7). Videos still wait for history to prove itself with
+  real gyms.
+- Next app work: the pilot-readiness list in the roadmap. FIG permission email drafted.
+
+## 2026-12-04 — team decision
+
+- The platform is named Salto. History timeline shipped Dec 2; the old per-skill note column is removed.
+- Classes go before videos; the classes design (programs, levels, groups) was decided and confirmed by a
+  gymnast cofounder.
+
+## 2026-12-01 — desk research + gymnasts
+
+- FIG Code is free; USAG compulsory materials are paid. Compulsories are USAG's, not FIG's.
+- Decided order: history timeline, videos, classes, schedules, routines.
+- Notes: no staff-only notes; authors edit or delete their own, owners can delete any.

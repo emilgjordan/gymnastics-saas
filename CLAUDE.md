@@ -1,17 +1,22 @@
 # Chalkboard
 
-## Product plan (read first)
+Gymnastics skill-tracking SaaS: SvelteKit, Postgres + Drizzle, Better Auth.
 
-The team's living product plan is a Claude Doc:
+## Start of every session
+
+Read [docs/STATE.md](docs/STATE.md): current state, architecture, decisions and what's next.
+
+Read [docs/LOG.md](docs/LOG.md) only when you need history (why something is the way it is, when it changed).
+
+## Product plan
+
+The team's shared plan with Owen and Emilio is a Claude Doc:
 https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq
 
-At the start of every session, read that doc with the Claude Docs tools (not web fetch).
-It covers what the service is and who it's for, the current roadmap and its order,
-feature plans, gymnastics domain notes, licensing/privacy constraints, and open questions.
-Follow its roadmap and decisions. If the code and the doc disagree about how something
-works today, the code wins; for where we're going, the doc wins. Don't edit the doc unless asked.
+Read it with the Claude Docs tools (never web fetch) when work touches direction, roadmap order,
+licensing/privacy, or anything STATE.md doesn't settle. For how things work today the code wins; for where
+we're going the doc wins. Don't edit it except through `/wrapup` or when asked.
 
-## Stack
+## End of session
 
-SvelteKit (adapter-node), Postgres + Drizzle (`src/lib/server/db/schema.ts`), Better Auth.
-FIG skill library data and extraction scripts: `src/lib/server/cop/`, `scripts/cop/`.
+The user runs `/wrapup` to update STATE.md, append to LOG.md and refresh the product plan.
