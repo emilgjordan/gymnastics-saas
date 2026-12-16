@@ -111,12 +111,16 @@ export type ReadResult = { ok: true; table: Table } | { ok: false; error: string
 
 /**
  * Turn file text into a header row and data rows. The header is the first record with at least two
- * non-empty cells (skipping report titles above it); blank records are dropped.
+ * non-empty cells (skipping report titles above it), or the first line of a one-column file; blank
+ * records are dropped.
  */
 export function readTable(text: string): ReadResult {
 	const records = parseCsv(text);
 	const filled = (r: string[]) => r.filter((c) => cleanCell(c) !== '').length;
-	const h = records.findIndex((r) => filled(r) >= 2);
+	let h = records.findIndex((r) => filled(r) >= 2);
+	// A one-column file (e.g. only "Student Name" ticked in the export): its first line is the header.
+	if (h < 0 && records.filter((r) => filled(r) > 0).length >= 2)
+		h = records.findIndex((r) => filled(r) > 0);
 	if (h < 0) {
 		return records.some((r) => filled(r) > 0)
 			? {

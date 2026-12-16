@@ -339,7 +339,7 @@
 </div>
 
 <p class="mt-4 text-xs text-slate-400">
-	Source: {data.source}. Element numbers, values and names come from the Code; the descriptions are
-	Chalkboard's own short summaries. Always check the official Code and the latest FIG newsletters
-	for the authoritative values and wording.
+	Source: {data.source}. Element numbers, values and names come from the Code; the descriptions
+	are Chalkboard's own short summaries. Always check the official Code and the latest FIG
+	newsletters for the authoritative values and wording.
 </p>

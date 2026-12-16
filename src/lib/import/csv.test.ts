@@ -100,6 +100,16 @@ describe('readTable', () => {
 		expect(t.rows[1].cells[0]).toBe('Zoë');
 	});
 
+	it('reads a one-column file (only the name column exported)', () => {
+		expect(table('Student Name\n"Johnson, Emma"\n\n"Chen, Liam"\n')).toEqual({
+			headers: ['Student Name'],
+			rows: [
+				{ line: 2, cells: ['Johnson, Emma'] },
+				{ line: 4, cells: ['Chen, Liam'] }
+			]
+		});
+	});
+
 	it('names empty header cells by position', () => {
 		expect(table('Name,,Year\nEmma,x,2015').headers).toEqual(['Name', 'Column 2', 'Year']);
 	});
@@ -107,7 +117,7 @@ describe('readTable', () => {
 	it('explains empty files, missing headers and files with no rows', () => {
 		expect(readTable('')).toEqual({ ok: false, error: 'This file is empty.' });
 		expect(readTable('\n  \n')).toEqual({ ok: false, error: 'This file is empty.' });
-		expect(readTable('Emma\nLiam')).toMatchObject({
+		expect(readTable('Student roster')).toMatchObject({
 			ok: false,
 			error: expect.stringMatching(/header row/)
 		});

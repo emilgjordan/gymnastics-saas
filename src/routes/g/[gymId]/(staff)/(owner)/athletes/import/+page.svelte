@@ -27,7 +27,6 @@
 		addedExisting: number;
 		unticked: number;
 		problems: { line: number; name: string; reason: string }[];
-		level: string | null;
 		group: { name: string; path: string } | null;
 	};
 
@@ -82,6 +81,31 @@
 		preview ? preview.rows.filter((r) => filter === 'all' || r.status === filter) : []
 	);
 	const LIST_LIMIT = 200;
+	/** Athletes already in Chalkboard that the import will add to the chosen class or team. */
+	const toGroup = $derived(
+		preview && groupId ? preview.rows.filter((r) => r.status === 'exists' && !r.inGroup).length : 0
+	);
+	const previewText = $derived.by(() => {
+		if (!preview) return '';
+		const where = `${levelLabel ? ` at ${levelLabel}` : ''}${groupName ? ` to ${groupName}` : ''}`;
+		const parts = [
+			toCreate
+				? `${plural(toCreate, 'new athlete')} will be added${where}.`
+				: 'No new athletes to add.'
+		];
+		const exists = preview.counts.exists;
+		if (exists) {
+			let s = `${plural(exists, 'athlete is', 'athletes are')} already in Chalkboard and won't be added again`;
+			if (groupName)
+				s += toGroup
+					? `; ${exists === 1 ? 'it' : toGroup === exists ? 'they' : `${toGroup} of them`} will be added to ${groupName}`
+					: `; ${exists === 1 ? "it's" : "they're all"} already in ${groupName}`;
+			parts.push(s + '.');
+		}
+		if (preview.counts.problem)
+			parts.push(`${plural(preview.counts.problem, 'row')} can't be imported.`);
+		return parts.join(' ');
+	});
 	const mapFields = $derived<Field[]>(
 		nameMode === 'full'
 			? ['fullName', 'birth', 'studentId']
@@ -130,7 +154,11 @@
 
 	async function post(action: 'preview' | 'import') {
 		const body = new FormData();
-		body.set('rows', JSON.stringify(extractRows(table!, effective)));
+		// Empty cells are left out to keep the request small; the server treats a missing field as empty.
+		body.set(
+			'rows',
+			JSON.stringify(extractRows(table!, effective), (_, v) => (v === '' ? undefined : v))
+		);
 		body.set('levelId', levelId);
 		body.set('groupId', groupId);
 		if (action === 'import') {
@@ -142,7 +170,20 @@
 			body,
 			headers: { 'x-sveltekit-action': 'true' }
 		});
-		return deserialize(await res.text());
+		try {
+			return deserialize(await res.text());
+		} catch {
+			return {
+				type: 'error' as const,
+				status: res.status,
+				error: {
+					message:
+						res.status === 413
+							? 'This file is too big to send in one go. Split it into smaller files, or export fewer columns.'
+							: `Something went wrong (error ${res.status}). Try again.`
+				}
+			};
+		}
 	}
 
 	async function runPreview() {
@@ -333,7 +374,7 @@
 				<ul class="divide-y divide-slate-100 rounded-lg ring-1 ring-slate-200">
 					{#each sample as s (s.line)}
 						<li class="flex flex-wrap justify-between gap-2 px-3 py-2 text-sm">
-							<span class={s.name ? '' : 'text-slate-400'}>{s.name || 'No name'}</span>
+							<span class={s.name ? '' : 'text-slate-400'}>{s.name || '—'}</span>
 							<span class={s.problem ? 'text-red-700' : 'text-slate-500'}>
 								{s.problem ?? (s.birthYear ? `Born ${s.birthYear}` : 'No birth year')}
 							</span>
@@ -402,18 +443,7 @@
 	<section class="mt-4 card p-5">
 		<h2 class="font-semibold">Check before importing</h2>
 		<p class="mt-1 text-sm text-slate-600">
-			{plural(toCreate, 'new athlete')} will be added{levelLabel
-				? ` at ${levelLabel}`
-				: ''}{groupName ? ` to ${groupName}` : ''}.
-			{#if preview.counts.exists}
-				{plural(preview.counts.exists, 'athlete is', 'athletes are')} already in Chalkboard and won't
-				be added again{groupName
-					? `; they'll be added to ${groupName} if they're not in it yet`
-					: ''}.
-			{/if}
-			{#if preview.counts.problem}
-				{plural(preview.counts.problem, 'row')} can't be imported.
-			{/if}
+			{previewText}
 			Nothing is saved until you import.
 		</p>
 
@@ -445,8 +475,7 @@
 					{/if}
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<span class="font-medium {r.name ? '' : 'text-slate-400'}">{r.name || 'No name'}</span
-							>
+							<span class="font-medium {r.name ? '' : 'text-slate-400'}">{r.name || '—'}</span>
 							{#if r.birthYear}<span class="text-sm text-slate-500">{r.birthYear}</span>{/if}
 							<span
 								class="rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset {statusStyle[
@@ -463,6 +492,11 @@
 						{#if r.note}<p class="mt-0.5 text-sm text-amber-700">{r.note}</p>{/if}
 						{#if r.status === 'exists' && r.athleteName && r.athleteName !== r.name}
 							<p class="mt-0.5 text-sm text-slate-500">In Chalkboard as {r.athleteName}</p>
+						{/if}
+						{#if r.status === 'exists' && groupName}
+							<p class="mt-0.5 text-sm text-slate-500">
+								{r.inGroup ? `Already in ${groupName}` : `Will be added to ${groupName}`}
+							</p>
 						{/if}
 					</div>
 				</li>
@@ -483,14 +517,16 @@
 		>
 		<button
 			class="btn-primary"
-			disabled={busy || (toCreate === 0 && !(groupId && preview.counts.exists))}
+			disabled={busy || (toCreate === 0 && toGroup === 0)}
 			onclick={runImport}
 		>
 			{busy
 				? 'Importing…'
 				: toCreate
 					? `Import ${plural(toCreate, 'athlete')}`
-					: `Add ${plural(preview.counts.exists, 'athlete')} to ${groupName}`}
+					: toGroup
+						? `Add ${plural(toGroup, 'athlete')} to ${groupName}`
+						: 'Nothing to import'}
 		</button>
 	</div>
 {:else if step === 'done' && summary}
@@ -499,18 +535,18 @@
 			{summary.created ? `Added ${plural(summary.created, 'athlete')}` : 'No new athletes added'}
 		</h2>
 		<ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">
-			{#if summary.created && (summary.level || summary.group)}
+			{#if summary.created && (levelLabel || summary.group)}
 				<li>
-					New athletes are{summary.level ? ` at ${summary.level}` : ''}{summary.level &&
-					summary.group
+					New athletes are{levelLabel ? ` at ${levelLabel}` : ''}{levelLabel && summary.group
 						? ' and'
 						: ''}{summary.group ? ` in ${summary.group.name}` : ''}.
 				</li>
 			{/if}
 			{#if summary.existing}
 				<li>
-					{plural(summary.existing, 'athlete was', 'athletes were')} already in Chalkboard{summary.group
-						? `; ${summary.addedExisting} of them added to ${summary.group.name}`
+					{plural(summary.existing, 'athlete was', 'athletes were')} already in Chalkboard{summary.group &&
+					summary.addedExisting
+						? `; ${plural(summary.addedExisting, 'was', 'were')} added to ${summary.group.name}`
 						: ''}.
 				</li>
 			{/if}

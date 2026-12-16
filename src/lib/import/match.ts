@@ -29,6 +29,8 @@ export type ImportRow = {
 	athleteId?: string;
 	/** That athlete's name as Chalkboard has it (may be spelled differently). */
 	athleteName?: string;
+	/** Set by the preview when a class or team is chosen: the matched athlete is already in it. */
+	inGroup?: boolean;
 };
 
 const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? '' : 's'}`;

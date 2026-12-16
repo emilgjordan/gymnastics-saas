@@ -8,9 +8,9 @@
  * signature of the result with the one the owner previewed.
  */
 import { createHash } from 'node:crypto';
-import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
-import { athlete, group, level } from './db/schema';
+import { athlete, group, groupMember, level } from './db/schema';
 import { addGroupMembers, createAthletes, getCurriculum, type DbOrTx } from './athletes';
 import { FIELDS, readRow, type RawRow } from '$lib/import/columns';
 import { countByStatus, matchRows, type ImportRow } from '$lib/import/match';
@@ -70,15 +70,15 @@ export function parseImportForm(form: FormData): ImportRequest | string {
 }
 
 /** Level and class/team to put imported athletes in, checked against the gym. */
-async function targets(gymId: string, levelId: string, groupId: string) {
+async function targets(tx: DbOrTx, gymId: string, levelId: string, groupId: string) {
 	const [lvl] = levelId
-		? await db
+		? await tx
 				.select({ id: level.id, programId: level.programId, name: level.name })
 				.from(level)
 				.where(and(eq(level.id, levelId), eq(level.gymId, gymId)))
 		: [];
 	const [grp] = groupId
-		? await db
+		? await tx
 				.select({ id: group.id, name: group.name, kind: group.kind })
 				.from(group)
 				.where(and(eq(group.id, groupId), eq(group.gymId, gymId), isNull(group.archivedAt)))
@@ -120,14 +120,29 @@ function analyse(req: ImportRequest, existing: Awaited<ReturnType<typeof existin
 
 /** What the import would do, without writing anything. */
 export async function previewImport(gymId: string, req: ImportRequest) {
-	const t = await targets(gymId, req.levelId, req.groupId);
+	const t = await targets(db, gymId, req.levelId, req.groupId);
 	if (typeof t === 'string') return { error: t };
 	const rows = analyse(req, await existingAthletes(db, gymId));
-	return {
-		rows,
-		counts: countByStatus(rows),
-		signature: sign(rows, req.levelId, req.groupId)
-	};
+	const signature = sign(rows, req.levelId, req.groupId);
+	const matched = rows.filter((r) => r.status === 'exists').map((r) => r.athleteId!);
+	if (t.group && matched.length) {
+		const current = new Set(
+			(
+				await db
+					.select({ id: groupMember.athleteId })
+					.from(groupMember)
+					.where(
+						and(
+							eq(groupMember.groupId, t.group.id),
+							isNull(groupMember.leftOn),
+							inArray(groupMember.athleteId, matched)
+						)
+					)
+			).map((r) => r.id)
+		);
+		for (const r of rows) if (r.status === 'exists') r.inGroup = current.has(r.athleteId!);
+	}
+	return { rows, counts: countByStatus(rows), signature };
 }
 
 export class StaleImportError extends Error {}
@@ -139,11 +154,12 @@ export class StaleImportError extends Error {}
  * Throws StaleImportError (and writes nothing) if the result differs from the previewed one.
  */
 export async function runImport(gymId: string, req: ImportRequest) {
-	const t = await targets(gymId, req.levelId, req.groupId);
-	if (typeof t === 'string') return { error: t };
 	const skip = new Set(req.skip);
 	return db.transaction(async (tx) => {
 		await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'roster-import:' + gymId}))`);
+		// Checked inside the transaction so the class can't be archived between check and insert.
+		const t = await targets(tx, gymId, req.levelId, req.groupId);
+		if (typeof t === 'string') return { error: t };
 		const rows = analyse(req, await existingAthletes(tx, gymId));
 		if (sign(rows, req.levelId, req.groupId) !== req.signature) throw new StaleImportError();
 		const toCreate = rows.filter((r) => r.status === 'new' && !skip.has(r.lines[0]));
@@ -160,7 +176,6 @@ export async function runImport(gymId: string, req: ImportRequest) {
 			problems: rows
 				.filter((r) => r.status === 'problem')
 				.map((r) => ({ line: r.lines[0], name: r.name, reason: r.reason! })),
-			level: t.level?.name ?? null,
 			group: t.group
 				? { name: t.group.name, path: `${kindPath[t.group.kind]}/${t.group.id}` }
 				: null
