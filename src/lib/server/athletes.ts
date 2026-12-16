@@ -42,13 +42,18 @@ export async function createAthletes(
 	return ids;
 }
 
-/** Add athletes to a group's current roster; athletes already in it are left as they are. */
+/**
+ * Add athletes to a group's current roster; athletes already in it are left as they are.
+ * Returns how many were added.
+ */
 export async function addGroupMembers(tx: DbOrTx, groupId: string, athleteIds: string[]) {
-	if (!athleteIds.length) return;
-	await tx
+	if (!athleteIds.length) return 0;
+	const added = await tx
 		.insert(groupMember)
 		.values(athleteIds.map((athleteId) => ({ groupId, athleteId })))
-		.onConflictDoNothing();
+		.onConflictDoNothing()
+		.returning({ id: groupMember.id });
+	return added.length;
 }
 
 export async function getCurriculum(gymId: string) {

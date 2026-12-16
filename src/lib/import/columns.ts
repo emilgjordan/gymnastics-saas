@@ -7,7 +7,7 @@
  * in an export (guardians, emails, phones, addresses, medical, billing) is deliberately ignored.
  */
 import type { Table } from './csv';
-import { MAX_NAME, MIN_BIRTH_YEAR } from './limits';
+import { MAX_CELL, MAX_NAME, MIN_BIRTH_YEAR } from './limits';
 
 export const FIELDS = ['fullName', 'firstName', 'lastName', 'birth', 'studentId'] as const;
 export type Field = (typeof FIELDS)[number];
@@ -135,7 +135,8 @@ export function extractRows(table: Table, mapping: Mapping): RawRow[] {
 		const raw = { line: r.line } as RawRow;
 		for (const f of FIELDS) {
 			const i = mapping[f];
-			raw[f] = i === null ? '' : (r.cells[i] ?? '');
+			// Capped so the request stays small; a longer name is still long enough to be flagged.
+			raw[f] = i === null ? '' : (r.cells[i] ?? '').slice(0, MAX_CELL);
 		}
 		return raw;
 	});

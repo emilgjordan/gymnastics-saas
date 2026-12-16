@@ -331,7 +331,9 @@ export async function groupView(gymId: string, groupId: string) {
 // ---------- membership changes ----------
 
 /** Add athletes (already checked to be in the gym) as current members; skips current members. */
-const join = (groupId: string, athleteIds: string[]) => addGroupMembers(db, groupId, athleteIds);
+async function join(groupId: string, athleteIds: string[]) {
+	await addGroupMembers(db, groupId, athleteIds);
+}
 
 async function leave(groupId: string, athleteIds: string[]) {
 	if (!athleteIds.length) return;
