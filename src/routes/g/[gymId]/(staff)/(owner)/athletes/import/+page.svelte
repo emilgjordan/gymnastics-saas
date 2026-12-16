@@ -10,6 +10,7 @@
 		guessMapping,
 		hasName,
 		ignoredColumns,
+		parseBirthYear,
 		readRow,
 		type Field,
 		type Mapping
@@ -154,10 +155,15 @@
 
 	async function post(action: 'preview' | 'import') {
 		const body = new FormData();
-		// Empty cells are left out to keep the request small; the server treats a missing field as empty.
+		// Only what's needed leaves the device: a readable birth date is sent as its year (an unreadable one
+		// as typed, so the server reports the same problem), and empty cells are left out.
+		const rows = extractRows(table!, effective).map((r) => {
+			const b = parseBirthYear(r.birth);
+			return { ...r, birth: 'year' in b ? String(b.year ?? '') : r.birth };
+		});
 		body.set(
 			'rows',
-			JSON.stringify(extractRows(table!, effective), (_, v) => (v === '' ? undefined : v))
+			JSON.stringify(rows, (_, v) => (v === '' ? undefined : v))
 		);
 		body.set('levelId', levelId);
 		body.set('groupId', groupId);
@@ -290,8 +296,9 @@
 		/>
 		<p class="mt-2 text-xs text-slate-500">
 			Up to {MAX_FILE_BYTES / 1024 / 1024} MB and {MAX_ROWS.toLocaleString('en-US')} rows. The file is
-			read on this device; only athletes' names and birth years are sent to Chalkboard. Parent contacts,
-			addresses and medical notes in the file are left out.
+			read on this device. Only names, birth years and (if you pick that column) student IDs are sent
+			to Chalkboard, and only names and birth years are saved. Parent contacts, addresses and medical
+			notes in the file stay on your device.
 		</p>
 	</section>
 
