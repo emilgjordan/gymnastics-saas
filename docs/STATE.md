@@ -3,7 +3,7 @@
 Claude's working notes for this repo: what Chalkboard is, how the code is laid out, what's decided and
 what's next. Read this at the start of every session. `/wrapup` keeps it current.
 
-- Last updated: 2026-12-16 (main at PR #14; PR #15 (parent/athlete logins) in review)
+- Last updated: 2026-12-16 (main at PR #15)
 - Product plan (shared with Owen and Emilio, source of truth for direction):
   https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq — read it with the Claude Docs tools, never web fetch.
 - History: [LOG.md](LOG.md), newest first. Read it only when you need to know how something came about.
@@ -113,15 +113,25 @@ parents most want to see progress).
 
 Shipped: history timeline (Dec 2), classes and groups (Dec 4, PRs #6–7), forgot password (PR #8), rename
 (PR #9), landing page (PR #10), own skill descriptions (PR #11), web analytics (PR #12), context system and `/wrapup` (PR #13),
-roster import (PR #14).
+roster import (PR #14), parent and athlete logins (PR #15).
 
 **Next — before the first pilot gym** (decided Dec 6), so a gym can run for weeks without us:
 
 1. ~~Email sending and forgot password~~ (done, PR #8)
 2. ~~Roster import from enrollment-software CSV (iClassPro, Jackrabbit)~~ (done, PR #14)
-3. Parent and athlete logins: several per athlete, parent confirmation, age check for athletes (in review, PR #15)
+3. ~~Parent and athlete logins: several per athlete, parent confirmation, age check for athletes~~ (done, PR #15)
 4. Gym time zone setting, used for "Today" in My classes
 5. Restoring an archived class/team brings its last roster back
+
+**After the pilot list** (decided Dec 16):
+
+1. **App design refresh** to match the landing page (the app looks bland next to it). First a foundations
+   PR: the landing page's colours, fonts, spacing and corners in the shared classes (`card`, `btn-*`,
+   `input`, `page-title`, `muted`…) plus the sidebar and page headers; reference in
+   `.claude/landing-mockup/`. Then key screens one at a time: family view first (what parents and
+   athletes see), athlete page, coach dashboard; other screens when next touched. Done before the
+   features below so they're built in the new style.
+2. Emailing invite links (needs the parent-contacts decision in Open questions).
 
 **Then:** video uploads (only once history works well with real coaches/families), daily schedules /
 practice plans, routines. Classes came before schedules because schedules attach to groups.

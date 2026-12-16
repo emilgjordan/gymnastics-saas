@@ -5,6 +5,13 @@ decided, what's next. Don't rewrite old entries; correct them with a new one.
 
 Entries up to 2026-12-13 were moved here from the product plan's research log.
 
+## 2026-12-16 (3)
+
+- PR #15 (parent and athlete logins) merged.
+- Decided (Emil): refresh the app's design to match the landing page right after the last two pilot
+  checklist items, before invite emails and the big features, so new screens are built in the new style.
+  Foundations first (shared classes, sidebar, headers), then key screens one at a time, family view first.
+
 ## 2026-12-16 (2)
 
 - PR #14 (roster import) merged. Built parent and athlete logins (branch `claude/parent-login`):
