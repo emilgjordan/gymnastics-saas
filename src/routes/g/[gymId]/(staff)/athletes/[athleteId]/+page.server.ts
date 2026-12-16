@@ -44,7 +44,7 @@ export const load: PageServerLoad = async (event) => {
 		.then((r) => r[0] ?? null);
 	const groupsP = athleteGroups(gymId, athleteId);
 	const levelsP = athleteLevelNames(gymId, athleteId);
-	const view = loadAthleteView(gymId, athleteId, headerP, url.origin, { userId, role });
+	const view = loadAthleteView(gymId, athleteId, url.origin, { userId, role });
 	const year = currentYear();
 	const [a, groups, levels] = await Promise.all([headerP, groupsP, levelsP]);
 	if (!a) {
@@ -102,13 +102,7 @@ function athleteGroups(gymId: string, athleteId: string) {
 		.orderBy(asc(group.kind), desc(groupMember.joinedOn), asc(group.name));
 }
 
-async function loadAthleteView(
-	gymId: string,
-	athleteId: string,
-	headerP: Promise<unknown>,
-	origin: string,
-	viewer: Viewer
-) {
+async function loadAthleteView(gymId: string, athleteId: string, origin: string, viewer: Viewer) {
 	const [curriculum, st, groups, history, notes, logins, invites] = await Promise.all([
 		getCurriculum(gymId),
 		getAthleteSkills(athleteId),
@@ -120,7 +114,7 @@ async function loadAthleteView(
 		getHistory({ gymId, athleteId, limit: 5 }, viewer),
 		latestNotes([athleteId]),
 		// Names and emails of family logins are for owners only; coaches see how many there are.
-		headerP.then(() => loginsForAthlete(gymId, athleteId)),
+		loginsForAthlete(gymId, athleteId),
 		athleteInvites(gymId, athleteId)
 	]);
 	const statuses = Object.fromEntries(
