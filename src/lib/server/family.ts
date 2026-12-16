@@ -12,7 +12,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /** The access rule: athletes of this gym that this login is linked to. */
 function linkedQuery(gymId: string, userId: string, athleteId?: string) {
 	return db
-		.select({ id: athlete.id, name: athlete.name })
+		.select({ id: athlete.id, name: athlete.name, relation: athleteLogin.relation })
 		.from(athleteLogin)
 		.innerJoin(athlete, eq(athlete.id, athleteLogin.athleteId))
 		.where(
@@ -33,12 +33,6 @@ export function linkedAthletes(gymId: string, userId: string) {
 export async function linkedAthlete(gymId: string, userId: string, athleteId: string) {
 	const [a] = await linkedQuery(gymId, userId, athleteId).limit(1);
 	return a ?? null;
-}
-
-/** Does this login have any athlete in this gym? (Staff: show "My family".) */
-export async function hasFamily(gymId: string, userId: string) {
-	const [a] = await linkedQuery(gymId, userId).limit(1);
-	return !!a;
 }
 
 /** Exported for tests: the SQL of the access rule. */

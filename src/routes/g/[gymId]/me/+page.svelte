@@ -8,7 +8,7 @@
 	let { data } = $props();
 </script>
 
-<svelte:head><title>My progress · {data.gym.name}</title></svelte:head>
+<svelte:head><title>{data.familyLabel} · {data.gym.name}</title></svelte:head>
 
 <Streamed promise={data.me}>
 	{#snippet skeleton()}

@@ -10,7 +10,8 @@ import {
 	groupMeeting,
 	groupMember,
 	member,
-	user
+	user,
+	type AthleteLoginRelation
 } from '$lib/server/db/schema';
 import { getCurriculum } from '$lib/server/athletes';
 import { linkedAthletes } from '$lib/server/family';
@@ -31,7 +32,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
  * Everything here is scoped to athletes linked to this login (`athlete_login`, read through
  * family.ts): every query filters on those athlete ids, and on the gym.
  */
-async function loadMe(gymId: string, userId: string, profiles: { id: string; name: string }[]) {
+async function loadMe(
+	gymId: string,
+	userId: string,
+	profiles: { id: string; name: string; relation: AthleteLoginRelation }[]
+) {
 	const linkedIds = profiles.map((p) => p.id);
 	if (!linkedIds.length) return { curriculum: await getCurriculum(gymId), profiles: [] };
 	const mine = and(eq(athlete.gymId, gymId), inArray(athlete.id, linkedIds));
@@ -106,7 +111,9 @@ async function loadMe(gymId: string, userId: string, profiles: { id: string; nam
 	return {
 		curriculum,
 		profiles: profiles.map((a, i) => ({
-			athlete: a,
+			athlete: { id: a.id, name: a.name },
+			// Is this login the athlete themselves (speak to them) or a parent (speak about them)?
+			self: a.relation === 'self',
 			levels: Object.fromEntries(
 				levelRows.filter((r) => r.athleteId === a.id).map((r) => [r.programId, r.levelId])
 			),

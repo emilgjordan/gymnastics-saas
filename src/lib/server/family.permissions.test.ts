@@ -7,7 +7,13 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Link = { gymId: string; athleteId: string; name: string; userId: string };
+type Link = {
+	gymId: string;
+	athleteId: string;
+	name: string;
+	userId: string;
+	relation: 'guardian' | 'self';
+};
 const store = vi.hoisted(() => ({ links: [] as Link[], dbRows: [] as unknown[] }));
 
 vi.mock('$lib/server/db', () => {
@@ -29,12 +35,11 @@ vi.mock('$lib/server/family', () => {
 		store.links.filter((l) => l.gymId === gymId && l.userId === userId);
 	return {
 		linkedAthletes: async (gymId: string, userId: string) =>
-			mine(gymId, userId).map((l) => ({ id: l.athleteId, name: l.name })),
+			mine(gymId, userId).map((l) => ({ id: l.athleteId, name: l.name, relation: l.relation })),
 		linkedAthlete: async (gymId: string, userId: string, athleteId: string) => {
 			const l = mine(gymId, userId).find((x) => x.athleteId === athleteId);
-			return l ? { id: l.athleteId, name: l.name } : null;
+			return l ? { id: l.athleteId, name: l.name, relation: l.relation } : null;
 		},
-		hasFamily: async (gymId: string, userId: string) => mine(gymId, userId).length > 0,
 		loginsForAthlete: async () => [],
 		removeLink: vi.fn(async (gymId: string, athleteId: string, userId: string) => {
 			const before = store.links.length;
@@ -66,6 +71,7 @@ vi.mock('better-auth/svelte-kit', () => ({ svelteKitHandler: vi.fn() }));
 const KATE = 'u-kate';
 const WEI = 'u-wei';
 const ANA = 'u-ana';
+const MIA = 'u-mia';
 
 function event(opts: {
 	userId: string;
@@ -113,10 +119,12 @@ describe('family view access', () => {
 	beforeEach(() => {
 		store.dbRows = [];
 		store.links = [
-			{ gymId: 'g1', athleteId: 'emma', name: 'Emma', userId: KATE },
-			{ gymId: 'g1', athleteId: 'leo', name: 'Leo', userId: WEI },
+			{ gymId: 'g1', athleteId: 'emma', name: 'Emma', userId: KATE, relation: 'guardian' },
+			{ gymId: 'g1', athleteId: 'leo', name: 'Leo', userId: WEI, relation: 'guardian' },
 			// Kate also follows a child at another gym; never shown at g1.
-			{ gymId: 'g2', athleteId: 'zed', name: 'Zed', userId: KATE }
+			{ gymId: 'g2', athleteId: 'zed', name: 'Zed', userId: KATE, relation: 'guardian' },
+			// Mia has her own login (13+).
+			{ gymId: 'g1', athleteId: 'mia', name: 'Mia', userId: MIA, relation: 'self' }
 		];
 	});
 
@@ -200,15 +208,25 @@ describe('family view access', () => {
 
 	it('the gym layout offers "My family" only to staff with a linked child', async () => {
 		const { load } = await import('../../routes/g/[gymId]/+layout.server');
+		type L = { staffFamily: boolean; familyLabel: string; roleLabel: string };
 		const layout = async (userId: string, role: 'coach' | 'student') =>
-			(
-				(await load(event({ userId, role, route: '/g/[gymId]' }) as never)) as {
-					staffFamily: boolean;
-				}
-			).staffFamily;
-		expect(await layout(WEI, 'coach')).toBe(true);
-		expect(await layout('u-carlos', 'coach')).toBe(false);
-		expect(await layout(KATE, 'student')).toBe(false);
+			(await load(event({ userId, role, route: '/g/[gymId]' }) as never)) as L;
+		expect(await layout(WEI, 'coach')).toMatchObject({
+			staffFamily: true,
+			familyLabel: 'My family',
+			roleLabel: 'Coach'
+		});
+		expect((await layout('u-carlos', 'coach')).staffFamily).toBe(false);
+		// Parents get "My family"; an athlete's own login gets "My progress".
+		expect(await layout(KATE, 'student')).toMatchObject({
+			staffFamily: false,
+			familyLabel: 'My family',
+			roleLabel: 'Family'
+		});
+		expect(await layout(MIA, 'student')).toMatchObject({
+			familyLabel: 'My progress',
+			roleLabel: 'Athlete'
+		});
 	});
 
 	it('the hook keeps a family login out of staff pages', async () => {
