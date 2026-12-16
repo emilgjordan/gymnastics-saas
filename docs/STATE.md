@@ -3,7 +3,7 @@
 Claude's working notes for this repo: what Chalkboard is, how the code is laid out, what's decided and
 what's next. Read this at the start of every session. `/wrapup` keeps it current.
 
-- Last updated: 2026-12-16 (main at PR #14; parent/athlete logins in review)
+- Last updated: 2026-12-16 (main at PR #14; PR #15 (parent/athlete logins) in review)
 - Product plan (shared with Owen and Emilio, source of truth for direction):
   https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq — read it with the Claude Docs tools, never web fetch.
 - History: [LOG.md](LOG.md), newest first. Read it only when you need to know how something came about.
@@ -119,7 +119,7 @@ roster import (PR #14).
 
 1. ~~Email sending and forgot password~~ (done, PR #8)
 2. ~~Roster import from enrollment-software CSV (iClassPro, Jackrabbit)~~ (done, PR #14)
-3. Parent and athlete logins: several per athlete, parent confirmation, age check for athletes (in review)
+3. Parent and athlete logins: several per athlete, parent confirmation, age check for athletes (in review, PR #15)
 4. Gym time zone setting, used for "Today" in My classes
 5. Restoring an archived class/team brings its last roster back
 
