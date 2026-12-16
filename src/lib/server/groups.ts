@@ -11,7 +11,6 @@ import { and, asc, eq, inArray, isNull, isNotNull, ne, notInArray, sql } from 'd
 import { db } from './db';
 import {
 	athlete,
-	athleteLevel,
 	group,
 	groupCoach,
 	groupMeeting,
@@ -22,6 +21,8 @@ import {
 	type GroupKind
 } from './db/schema';
 import {
+	addGroupMembers,
+	createAthletes,
 	getAthleteInGym,
 	getAthleteLevels,
 	getCurriculum,
@@ -330,13 +331,7 @@ export async function groupView(gymId: string, groupId: string) {
 // ---------- membership changes ----------
 
 /** Add athletes (already checked to be in the gym) as current members; skips current members. */
-async function join(groupId: string, athleteIds: string[]) {
-	if (!athleteIds.length) return;
-	await db
-		.insert(groupMember)
-		.values(athleteIds.map((athleteId) => ({ groupId, athleteId })))
-		.onConflictDoNothing();
-}
+const join = (groupId: string, athleteIds: string[]) => addGroupMembers(db, groupId, athleteIds);
 
 async function leave(groupId: string, athleteIds: string[]) {
 	if (!athleteIds.length) return;
@@ -597,21 +592,14 @@ export function groupActions(kind: GroupKind) {
 			if (names.length > 200) return fail(400, { message: 'Add at most 200 athletes at a time' });
 			const lvl = g.levelId ? await levelInGym(gymId, g.levelId) : null;
 			const birthYear = Number(str(form, 'birthYear')) || null;
-			await db.transaction(async (tx) => {
-				const created = await tx
-					.insert(athlete)
-					.values(names.map((name) => ({ gymId, name, birthYear })))
-					.returning({ id: athlete.id });
-				await tx
-					.insert(groupMember)
-					.values(created.map((a) => ({ groupId: g.id, athleteId: a.id })));
-				if (lvl)
-					await tx
-						.insert(athleteLevel)
-						.values(
-							created.map((a) => ({ athleteId: a.id, programId: lvl.programId, levelId: lvl.id }))
-						);
-			});
+			await db.transaction((tx) =>
+				createAthletes(
+					tx,
+					gymId,
+					names.map((name) => ({ name, birthYear })),
+					{ level: lvl, groupId: g.id }
+				)
+			);
 			return { created: names.length };
 		},
 		removeAthletes: async (event: RequestEvent) => {
