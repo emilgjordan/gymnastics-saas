@@ -5,6 +5,21 @@ decided, what's next. Don't rewrite old entries; correct them with a new one.
 
 Entries up to 2026-12-13 were moved here from the product plan's research log.
 
+## 2026-12-16 (2)
+
+- PR #14 (roster import) merged. Built parent and athlete logins (branch `claude/parent-login`):
+  `athlete.user_id` became the `athlete_login` table (migration 0008), so an athlete can have several
+  logins; every athlete invite is for a parent or for the athlete themselves.
+- Decided (Emil): parents confirm "parent or legal guardian, 18+"; athlete logins only at 13+, by birth
+  year plus a "When were you born?" step before any sign-up that stores nothing for under-13s; coaches can
+  be parents on the same account; owners see and remove logins, coaches see a count; old links migrated as
+  unconfirmed parent links (demo data only).
+- Decided to keep the athlete's own login rather than ship parent-only: athletes (including competitive)
+  were the original audience, and the lawyer review is needed anyway. Questions for the lawyer are in
+  STATE.md's open questions and the product plan.
+- Family view now speaks to parents ("Harper's progress", "My family") and greets athletes by name.
+- Left for later: an age check on `/signup` itself; parent contacts from imports.
+
 ## 2026-12-16
 
 - Built roster import from iClassPro / Jackrabbit CSV (branch `claude/roster-import`, PR #14, in review):

@@ -3,7 +3,7 @@
 Claude's working notes for this repo: what Chalkboard is, how the code is laid out, what's decided and
 what's next. Read this at the start of every session. `/wrapup` keeps it current.
 
-- Last updated: 2026-12-16 (main at PR #13; PR #14 (roster import) in review)
+- Last updated: 2026-12-16 (main at PR #14; parent/athlete logins in review)
 - Product plan (shared with Owen and Emilio, source of truth for direction):
   https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq — read it with the Claude Docs tools, never web fetch.
 - History: [LOG.md](LOG.md), newest first. Read it only when you need to know how something came about.
@@ -23,7 +23,8 @@ parents most want to see progress).
 
 - **Who pays:** the gym, one subscription. Parents and athletes use it free.
 - **Users:** owner/head coach (curriculum, groups, show parents value), coach (fast skill updates on the
-  floor), athlete/parent (one shared read-only login per athlete).
+  floor), families: each parent/guardian and each athlete 13+ has their own read-only login (athletes,
+  including competitive ones, were the original audience; parents came after).
 - **Positioning:** the progress-and-parents layer, not gym management. Enrollment, billing, capacity,
   waitlists and attendance stay in iClassPro / Jackrabbit etc. Roster import from them is planned.
 - **Market:** US gyms first, USA Gymnastics level names (Levels 1–10, Xcel) plus rec levels. Levels are
@@ -40,23 +41,24 @@ parents most want to see progress).
 - Local: `npm run db:start` (docker compose Postgres), `npm run db:migrate`, `npm run db:seed`, `npm run dev`.
   Checks: `npm run check`, `npm run lint`, `npm test` (vitest; tests sit next to the code as `*.test.ts`).
 - New migrations: edit `src/lib/server/db/schema.ts`, then `npm run db:generate`. Latest is
-  `0007_drop_legacy_team_columns.sql`.
+  `0008_athlete_login.sql`.
 
 ## Code map
 
-| Where                                                               | What                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/lib/server/db/schema.ts`                                       | Tables: gym, member, program, level, apparatus, skill, athlete, athleteLevel, group, groupMeeting, groupMember, groupCoach, athleteSkill, skillLog, invite. Auth tables in `auth.schema.ts` (generated: `npm run auth:schema`)                   |
-| `src/lib/server/*.ts`                                               | Domain modules: gyms, athletes (`createAthletes`: the one place athletes are created), groups, rosterImport, history (+ historyPages, historyRoutes), invites, guards (role checks), email, auth, seedCurriculum, template, levelLabel, activity |
-| `src/lib/import/`                                                   | Roster import, client-safe: CSV reading (encodings, delimiters), column guessing, row reading, duplicate matching; fixtures shaped like iClassPro and Jackrabbit exports                                                                         |
-| `src/lib/server/cop/`                                               | FIG skill library: `cop-2025-2028.json` (1,301 MAG/WAG elements) + loader                                                                                                                                                                        |
-| `scripts/cop/`                                                      | Python extraction from the FIG Code of Points PDFs (PDFs and intermediate JSON are gitignored). See its README                                                                                                                                   |
-| `src/routes/(auth)`                                                 | login, signup, forgot/reset password                                                                                                                                                                                                             |
-| `src/routes/g/[gymId]/(staff)`                                      | athletes (+ skill drawer/page, history), classes, teams, curriculum, library; `(owner)` settings, staff and athletes/import                                                                                                                      |
-| `src/routes/g/[gymId]/me`                                           | Athlete/parent read-only view, per-skill and per-athlete history                                                                                                                                                                                 |
-| `src/routes/onboarding`, `invite/[token]`, `app`                    | Gym creation with starter programs, invite links, post-login redirect                                                                                                                                                                            |
-| `.claude/settings.json`, `.claude/hooks/`, `.claude/skills/wrapup/` | SessionStart hook that fast-forwards local main; the `/wrapup` end-of-session skill                                                                                                                                                              |
-| `.claude/landing-mockup/`                                           | Design mockup for the landing page (untracked, reference only)                                                                                                                                                                                   |
+| Where                                                               | What                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/lib/server/db/schema.ts`                                       | Tables: gym, member, program, level, apparatus, skill, athlete, athleteLogin, athleteLevel, group, groupMeeting, groupMember, groupCoach, athleteSkill, skillLog, invite. Auth tables in `auth.schema.ts` (generated: `npm run auth:schema`)                        |
+| `src/lib/server/*.ts`                                               | Domain modules: gyms, athletes (`createAthletes` makes every athlete), groups, rosterImport, history (+ historyPages, historyRoutes), family (all `athlete_login` access), invites + inviteAge, guards, email, auth, seedCurriculum, template, levelLabel, activity |
+| `src/lib/age.ts`                                                    | Age rules for athlete logins: birth-year rule, exact age, UTC-12 "today"                                                                                                                                                                                            |
+| `src/lib/import/`                                                   | Roster import, client-safe: CSV reading (encodings, delimiters), column guessing, row reading, duplicate matching; fixtures shaped like iClassPro and Jackrabbit exports                                                                                            |
+| `src/lib/server/cop/`                                               | FIG skill library: `cop-2025-2028.json` (1,301 MAG/WAG elements) + loader                                                                                                                                                                                           |
+| `scripts/cop/`                                                      | Python extraction from the FIG Code of Points PDFs (PDFs and intermediate JSON are gitignored). See its README                                                                                                                                                      |
+| `src/routes/(auth)`                                                 | login, signup, forgot/reset password                                                                                                                                                                                                                                |
+| `src/routes/g/[gymId]/(staff)`                                      | athletes (+ skill drawer/page, history), classes, teams, curriculum, library; `(owner)` settings, staff and athletes/import                                                                                                                                         |
+| `src/routes/g/[gymId]/me`                                           | Family view (read-only): parents, athletes 13+, and staff who are parents; per-skill and per-athlete history                                                                                                                                                        |
+| `src/routes/onboarding`, `invite/[token]`, `app`                    | Gym creation with starter programs, invite links, post-login redirect                                                                                                                                                                                               |
+| `.claude/settings.json`, `.claude/hooks/`, `.claude/skills/wrapup/` | SessionStart hook that fast-forwards local main; the `/wrapup` end-of-session skill                                                                                                                                                                                 |
+| `.claude/landing-mockup/`                                           | Design mockup for the landing page (untracked, reference only)                                                                                                                                                                                                      |
 
 ## Domain model (decided)
 
@@ -77,6 +79,17 @@ parents most want to see progress).
   never editable; fix a wrong one by changing it again.
 - Starter programs at onboarding: Recreational, Preschool, USAG Levels 1–5, Xcel (names and generic skills
   only, no USAG routine content).
+- **Family logins** (`athlete_login`): several logins per athlete (two parents, the athlete's own),
+  one login per several athletes (siblings); everyone linked sees the same read-only view. Each link is
+  `guardian` or `self` and records who confirmed what and when. Coaches/owners can be a parent too: one
+  account, staff role kept, plus a "My family" link.
+- **Athlete invites** say who they're for. Parent: the person ticks "I'm <athlete>'s parent or legal
+  guardian and I'm 18 or older". Athlete themselves: birth year ≤ Y-14 allowed, ≥ Y-12 parent only, Y-13
+  or none needs staff to tick "13 or older"; the invite page asks "When were you born?" before any
+  sign-up, computes the exact age and never stores the date. Under 13: no account, nothing stored, only
+  the invite is marked refused, and no new self link for that athlete until an owner clears it.
+  Owners see and remove logins (name, email, parent/athlete); coaches see a count. Several open invites
+  per athlete; each works once.
 - App name is one constant, `APP_NAME` (renamed Salto → Chalkboard Dec 6, before trademark clearance).
 - **Roster import** (owner only): the CSV is parsed in the browser; only names, birth years and an optional
   student id are sent, and only names and birth years are saved (no parent contacts, no full birth dates).
@@ -92,18 +105,21 @@ parents most want to see progress).
 - Only email sent is password reset; invites are links passed by hand.
 - Import reads CSV only; Jackrabbit gyms must save their Excel export as CSV. One class/level per import
   (class names in the file are ignored). Re-import matching relies on name + birth year (no student id stored).
-- One login per athlete (`athlete.user_id`), not yet the parent's account (COPPA).
+- `/signup` has no age check (owners use it to create gyms); only the invite path is gated. A child who
+  signs up directly gets no gym or data. Deferred to a later change.
+- The parent confirmation is a self-declared tick box, not verified consent (see Open questions).
 
 ## Roadmap (from the product plan)
 
 Shipped: history timeline (Dec 2), classes and groups (Dec 4, PRs #6–7), forgot password (PR #8), rename
-(PR #9), landing page (PR #10), own skill descriptions (PR #11), web analytics (PR #12), context system and `/wrapup` (PR #13).
+(PR #9), landing page (PR #10), own skill descriptions (PR #11), web analytics (PR #12), context system and `/wrapup` (PR #13),
+roster import (PR #14).
 
 **Next — before the first pilot gym** (decided Dec 6), so a gym can run for weeks without us:
 
 1. ~~Email sending and forgot password~~ (done, PR #8)
-2. Roster import from enrollment-software CSV (iClassPro, Jackrabbit) (in review, PR #14)
-3. Athlete/parent login set up as the parent's account
+2. ~~Roster import from enrollment-software CSV (iClassPro, Jackrabbit)~~ (done, PR #14)
+3. Parent and athlete logins: several per athlete, parent confirmation, age check for athletes (in review)
 4. Gym time zone setting, used for "Today" in My classes
 5. Restoring an archived class/team brings its last roster back
 
@@ -120,7 +136,7 @@ practice plans, routines. Classes came before schedules because schedules attach
   that own the book can build their own routine templates.
 - **Minors:** video needs gym-level consent + per-athlete opt-out, staff-and-own-login access only,
   short-lived signed links (S3/R2, never public URLs), a retention rule. Design it in from the start.
-  Under-13s holding their own accounts runs into COPPA; the shared login should belong to the parent.
+  Under-13s never hold accounts: families get parent logins, athletes their own only at 13+ (COPPA).
 - Not legal advice; get a lawyer's view before charging gyms. Trademark clearance on CHALKBOARD (classes 9
   and 42) is still to do.
 
@@ -130,11 +146,13 @@ practice plans, routines. Classes came before schedules because schedules attach
   map class names in the file to Chalkboard classes? download problem rows as CSV (needs formula escaping)?
   Header names come from help docs, not real exports: check against an anonymised pilot-gym export.
 - Parent contacts: every export has guardian names, emails and phones. What notice/consent does a gym need
-  before we store them and email parents? Decide with the parent-account work.
+  before we store them and email parents? Not decided with the parent-login work; still open.
+- For the lawyer (before charging gyms), from the parent/athlete login work: (1) is a self-declared
+  parent tick box (18+) enough for under-13s, or must the gym's own relationship with the family count as
+  the consent? (2) is the date-of-birth step, asked before any account and storing nothing for under-13s,
+  acceptable as built? (3) do 13–17 accounts need anything extra (some US states have teen rules)?
+  (4) is staff confirming "13 or older" for a borderline birth year acceptable?
 
 - Where daily schedules fall relative to the pilot list.
-- More than one login per athlete? Proposed, not decided: a link table between logins and athletes
-  (siblings, two households, the athlete's own at 13+), same read-only view for all. Decide when the login
-  becomes the parent's account; schema is cheap to change now.
 - Gym-facing questions (pricing, filming habits, what rec parents want, staff-only notes, consent policy,
   men's levels) live in the product plan's "Open questions for gyms".
