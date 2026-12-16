@@ -9,43 +9,40 @@ import { athlete, athleteLogin, member, user, type AthleteLoginRelation } from '
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Athletes of this gym linked to this login, by name. */
-export function linkedAthletes(gymId: string, userId: string) {
+/** The access rule: athletes of this gym that this login is linked to. */
+function linkedQuery(gymId: string, userId: string, athleteId?: string) {
 	return db
-		.select({ id: athlete.id, name: athlete.name })
-		.from(athleteLogin)
-		.innerJoin(athlete, eq(athlete.id, athleteLogin.athleteId))
-		.where(and(eq(athleteLogin.userId, userId), eq(athlete.gymId, gymId)))
-		.orderBy(asc(athlete.name));
-}
-
-/** The athlete if it's in this gym and linked to this login, else null. */
-export async function linkedAthlete(gymId: string, userId: string, athleteId: string) {
-	const [a] = await db
 		.select({ id: athlete.id, name: athlete.name })
 		.from(athleteLogin)
 		.innerJoin(athlete, eq(athlete.id, athleteLogin.athleteId))
 		.where(
 			and(
 				eq(athleteLogin.userId, userId),
-				eq(athleteLogin.athleteId, athleteId),
-				eq(athlete.gymId, gymId)
+				eq(athlete.gymId, gymId),
+				athleteId ? eq(athleteLogin.athleteId, athleteId) : undefined
 			)
-		)
-		.limit(1);
+		);
+}
+
+/** Athletes of this gym linked to this login, by name. */
+export function linkedAthletes(gymId: string, userId: string) {
+	return linkedQuery(gymId, userId).orderBy(asc(athlete.name));
+}
+
+/** The athlete if it's in this gym and linked to this login, else null. */
+export async function linkedAthlete(gymId: string, userId: string, athleteId: string) {
+	const [a] = await linkedQuery(gymId, userId, athleteId).limit(1);
 	return a ?? null;
 }
 
 /** Does this login have any athlete in this gym? (Staff: show "My family".) */
 export async function hasFamily(gymId: string, userId: string) {
-	const [r] = await db
-		.select({ id: athlete.id })
-		.from(athleteLogin)
-		.innerJoin(athlete, eq(athlete.id, athleteLogin.athleteId))
-		.where(and(eq(athleteLogin.userId, userId), eq(athlete.gymId, gymId)))
-		.limit(1);
-	return !!r;
+	const [a] = await linkedQuery(gymId, userId).limit(1);
+	return !!a;
 }
+
+/** Exported for tests: the SQL of the access rule. */
+export const linkedQueryForTest = linkedQuery;
 
 /** Logins linked to one athlete of this gym, with names and emails (owners only). */
 export function loginsForAthlete(gymId: string, athleteId: string) {
