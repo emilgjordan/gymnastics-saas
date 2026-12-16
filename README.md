@@ -77,8 +77,8 @@ All use the password `password123`:
 | `owner@demo.test`  | Owner                  |
 | `coach@demo.test`  | Coach                  |
 | `coach2@demo.test` | Coach                  |
-| `emma@demo.test`   | Student (athlete Emma) |
-| `liam@demo.test`   | Student (athlete Liam) |
+| `emma@demo.test`   | Parent of athlete Emma |
+| `liam@demo.test`   | Parent of athlete Liam |
 
 Re-running the seed deletes and recreates the demo gym and accounts.
 

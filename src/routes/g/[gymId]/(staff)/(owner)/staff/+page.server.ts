@@ -1,8 +1,9 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { athlete, invite, member, user } from '$lib/server/db/schema';
-import { createInvite } from '$lib/server/invites';
+import { invite, member, user } from '$lib/server/db/schema';
+import { createStaffInvite } from '$lib/server/invites';
+import { gymLinks, removeAllLinks } from '$lib/server/family';
 import { owner } from '$lib/server/guards';
 import { str } from '$lib/server/util';
 import type { Actions, PageServerLoad } from './$types';
@@ -43,16 +44,20 @@ async function loadPeople(gymId: string, origin: string) {
 				)
 			)
 			.orderBy(desc(invite.createdAt)),
-		db
-			.select({ userId: athlete.userId, name: athlete.name, id: athlete.id })
-			.from(athlete)
-			.where(eq(athlete.gymId, gymId))
+		gymLinks(gymId)
 	]);
+	const athletesOf = (userId: string) =>
+		linked
+			.filter((l) => l.userId === userId)
+			.map((l) => ({ id: l.athleteId, name: l.name, relation: l.relation }));
 	return {
-		staff: members.filter((m) => m.role !== 'student'),
+		// Staff who are also a parent here show their children too.
+		staff: members
+			.filter((m) => m.role !== 'student')
+			.map((m) => ({ ...m, athletes: athletesOf(m.userId) })),
 		students: members
 			.filter((m) => m.role === 'student')
-			.map((m) => ({ ...m, athletes: linked.filter((a) => a.userId === m.userId) })),
+			.map((m) => ({ ...m, athletes: athletesOf(m.userId) })),
 		invites: invites.map((i) => ({ ...i, url: `${origin}/invite/${i.token}` }))
 	};
 }
@@ -70,7 +75,7 @@ export const actions: Actions = {
 	invite: async (event) => {
 		const { gymId, userId } = owner(event);
 		const role = str(await event.request.formData(), 'role') === 'owner' ? 'owner' : 'coach';
-		await createInvite({ gymId, role, createdBy: userId, days: 7 });
+		await createStaffInvite({ gymId, role, createdBy: userId });
 		return { invited: true };
 	},
 	revoke: async (event) => {
@@ -103,12 +108,10 @@ export const actions: Actions = {
 		if (!m) return fail(404, { message: 'Member not found' });
 		if (m.role === 'owner' && (await ownerCount(gymId)) <= 1)
 			return fail(400, { message: 'A gym needs at least one owner.' });
-		if (m.role === 'student') {
-			await db
-				.update(athlete)
-				.set({ userId: null })
-				.where(and(eq(athlete.gymId, gymId), eq(athlete.userId, m.userId)));
-		}
-		await db.delete(member).where(eq(member.id, id));
+		// Their links to this gym's athletes go too (students and staff who were also a parent).
+		await db.transaction(async (tx) => {
+			await removeAllLinks(tx, gymId, m.userId);
+			await tx.delete(member).where(eq(member.id, id));
+		});
 	}
 };

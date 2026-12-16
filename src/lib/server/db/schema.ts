@@ -27,6 +27,8 @@ const createdAt = () => timestamp('created_at').defaultNow().notNull();
 export const roleEnum = pgEnum('member_role', ['owner', 'coach', 'student']);
 export const skillStatusEnum = pgEnum('skill_status', ['not_started', 'working', 'mastered']);
 export const groupKindEnum = pgEnum('group_kind', ['team', 'class']);
+/** How a login is linked to an athlete: a parent/guardian, or the athlete themselves (13+). */
+export const athleteLoginRelationEnum = pgEnum('athlete_login_relation', ['guardian', 'self']);
 
 /** Kinds of entry on a skill's history timeline. Add 'video' here in phase 2. */
 export const skillEventTypeEnum = pgEnum('skill_event_type', ['status_change', 'note']);
@@ -35,6 +37,7 @@ export type Role = (typeof roleEnum.enumValues)[number];
 export type SkillEventType = (typeof skillEventTypeEnum.enumValues)[number];
 export type SkillStatus = (typeof skillStatusEnum.enumValues)[number];
 export type GroupKind = (typeof groupKindEnum.enumValues)[number];
+export type AthleteLoginRelation = (typeof athleteLoginRelationEnum.enumValues)[number];
 
 export const gym = pgTable('gym', {
 	id: id(),
@@ -139,12 +142,44 @@ export const athlete = pgTable(
 			.references(() => gym.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		birthYear: integer('birth_year'),
-		/** Login linked to this athlete once they accept an invite. */
-		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
 		notes: text('notes'),
 		createdAt: createdAt()
 	},
-	(t) => [index('athlete_gym_idx').on(t.gymId), index('athlete_user_idx').on(t.userId)]
+	(t) => [index('athlete_gym_idx').on(t.gymId)]
+);
+
+/**
+ * A login that can see an athlete's progress (read-only family view). An athlete can have several
+ * (two parents, the athlete's own at 13+); a login can cover several athletes (siblings).
+ * Only src/lib/server/family.ts reads or writes this table.
+ */
+export const athleteLogin = pgTable(
+	'athlete_login',
+	{
+		athleteId: text('athlete_id')
+			.notNull()
+			.references(() => athlete.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		relation: athleteLoginRelationEnum('relation').notNull(),
+		createdAt: createdAt(),
+		/**
+		 * When the login confirmed the link: a guardian ticked "I'm the parent or legal guardian and
+		 * 18 or older"; an athlete answered the date-of-birth question 13+ (the date isn't stored).
+		 * Null only for links migrated from athlete.user_id, made before confirmations existed.
+		 */
+		confirmedAt: timestamp('confirmed_at'),
+		/** Staff member who created the invite. */
+		invitedBy: text('invited_by').references(() => user.id, { onDelete: 'set null' }),
+		/** Self links only: the staff member who confirmed "13 or older" (borderline or no birth year). */
+		ageConfirmedBy: text('age_confirmed_by').references(() => user.id, { onDelete: 'set null' }),
+		ageConfirmedAt: timestamp('age_confirmed_at')
+	},
+	(t) => [
+		primaryKey({ columns: [t.athleteId, t.userId] }),
+		index('athlete_login_user_idx').on(t.userId)
+	]
 );
 
 /** A child's current level in one program (at most one per program). */
@@ -317,13 +352,34 @@ export const invite = pgTable(
 		token: text('token').notNull().unique(),
 		role: roleEnum('role').notNull(),
 		athleteId: text('athlete_id').references(() => athlete.id, { onDelete: 'cascade' }),
+		/** Athlete invites only: who the link is for. */
+		relation: athleteLoginRelationEnum('relation'),
 		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+		/** Self invites only: staff confirmed the athlete is 13+ (birth year Y-13 or unknown). */
+		ageConfirmedBy: text('age_confirmed_by').references(() => user.id, { onDelete: 'set null' }),
+		ageConfirmedAt: timestamp('age_confirmed_at'),
+		/**
+		 * Self invites only: whoever opened the link said they were under 13. Nothing about them is
+		 * stored; the link stops working and staff must send a parent invite instead.
+		 */
+		refusedAt: timestamp('refused_at'),
 		expiresAt: timestamp('expires_at').notNull(),
 		usedAt: timestamp('used_at'),
 		usedBy: text('used_by').references(() => user.id, { onDelete: 'set null' }),
 		createdAt: createdAt()
 	},
-	(t) => [index('invite_gym_idx').on(t.gymId)]
+	(t) => [
+		index('invite_gym_idx').on(t.gymId),
+		index('invite_athlete_idx').on(t.athleteId),
+		check(
+			'invite_relation_check',
+			sql`(${t.athleteId} is null and ${t.relation} is null and ${t.role} <> 'student') or (${t.athleteId} is not null and ${t.relation} is not null and ${t.role} = 'student')`
+		),
+		check(
+			'invite_self_only_check',
+			sql`${t.relation} = 'self' or (${t.ageConfirmedAt} is null and ${t.refusedAt} is null)`
+		)
+	]
 );
 
 // ---------- relations ----------
@@ -396,10 +452,15 @@ export const athleteLevelRelations = relations(athleteLevel, ({ one }) => ({
 
 export const athleteRelations = relations(athlete, ({ one, many }) => ({
 	gym: one(gym, { fields: [athlete.gymId], references: [gym.id] }),
-	user: one(user, { fields: [athlete.userId], references: [user.id] }),
+	logins: many(athleteLogin),
 	skills: many(athleteSkill),
 	levels: many(athleteLevel),
 	groups: many(groupMember)
+}));
+
+export const athleteLoginRelations = relations(athleteLogin, ({ one }) => ({
+	athlete: one(athlete, { fields: [athleteLogin.athleteId], references: [athlete.id] }),
+	user: one(user, { fields: [athleteLogin.userId], references: [user.id] })
 }));
 
 export const athleteSkillRelations = relations(athleteSkill, ({ one }) => ({

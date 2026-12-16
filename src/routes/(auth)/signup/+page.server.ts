@@ -1,10 +1,27 @@
-import { redirect } from '@sveltejs/kit';
+import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { safeNext } from '$lib/server/util';
 import { signInSocial, signUpEmail } from '$lib/server/authActions';
+import { selfInviteGate } from '$lib/server/inviteAge';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals, url }) => {
-	if (locals.user) redirect(303, safeNext(url.searchParams.get('next')));
+export const load: PageServerLoad = async (event) => {
+	if (event.locals.user) redirect(303, safeNext(event.url.searchParams.get('next')));
+	await gate(event);
 };
 
-export const actions: Actions = { email: signUpEmail, github: signInSocial };
+/** An athlete invite asks the date of birth before any account is made. */
+async function gate(event: RequestEvent) {
+	const back = await selfInviteGate(event);
+	if (back) redirect(303, back);
+}
+
+export const actions: Actions = {
+	email: async (event) => {
+		await gate(event);
+		return signUpEmail(event);
+	},
+	github: async (event) => {
+		await gate(event);
+		return signInSocial(event);
+	}
+};

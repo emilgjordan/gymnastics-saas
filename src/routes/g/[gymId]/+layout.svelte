@@ -16,6 +16,7 @@
 					{ href: `${base}/teams`, label: 'Teams', icon: 'flag' },
 					{ href: `${base}/curriculum`, label: 'Curriculum', icon: 'list' },
 					{ href: `${base}/library`, label: 'Skill library', icon: 'book' },
+					...(data.staffFamily ? [{ href: `${base}/me`, label: 'My family', icon: 'star' }] : []),
 					...(data.role === 'owner'
 						? [
 								{ href: `${base}/staff`, label: 'Coaches & staff', icon: 'shield' },

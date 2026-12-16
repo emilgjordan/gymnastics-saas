@@ -1,8 +1,6 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
-import { and, eq } from 'drizzle-orm';
-import { db } from './db';
-import { athlete } from './db/schema';
 import { getAthleteInGym } from './athletes';
+import { linkedAthlete } from './family';
 
 export function staff(event: RequestEvent) {
 	const m = event.locals.membership;
@@ -30,21 +28,21 @@ export async function staffAthlete(event: RequestEvent, athleteId: string) {
 }
 
 /**
- * Athlete/parent login looking at an athlete linked to that login.
- * Any other athlete id gives a 404 (not 403) so it doesn't reveal that the athlete exists.
- * Staff are sent to the matching staff page instead.
+ * Family view (read-only) of an athlete linked to this login, through `athlete_login`.
+ * Students: any other athlete id gives a 404 (not 403) so it doesn't reveal that the athlete exists.
+ * Staff who are linked (a coach's own child) get the family view too; for any other athlete they
+ * are sent to the matching staff page, never the family view.
+ * The returned role is always 'student': the family view shows what families see, even to staff.
  */
 export async function ownAthlete(event: RequestEvent, athleteId: string, staffPath: string) {
 	const m = event.locals.membership;
 	const gymId = event.locals.gym!.id;
 	if (!m) error(404, 'Not found');
-	if (m.role !== 'student') redirect(303, `/g/${gymId}/athletes/${athleteId}${staffPath}`);
 	const userId = event.locals.user!.id;
-	const [a] = await db
-		.select({ id: athlete.id, name: athlete.name })
-		.from(athlete)
-		.where(and(eq(athlete.id, athleteId), eq(athlete.gymId, gymId), eq(athlete.userId, userId)))
-		.limit(1);
-	if (!a) error(404, 'Not found');
-	return { gymId, userId, role: m.role, a };
+	const a = await linkedAthlete(gymId, userId, athleteId);
+	if (!a) {
+		if (m.role !== 'student') redirect(303, `/g/${gymId}/athletes/${athleteId}${staffPath}`);
+		error(404, 'Not found');
+	}
+	return { gymId, userId, role: 'student' as const, a };
 }

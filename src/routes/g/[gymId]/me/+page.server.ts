@@ -13,26 +13,28 @@ import {
 	user
 } from '$lib/server/db/schema';
 import { getCurriculum } from '$lib/server/athletes';
+import { linkedAthletes } from '$lib/server/family';
 import { getHistory, latestNotes } from '$lib/server/history';
 import { sortMeetings } from '$lib/schedule';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals, params }) => {
-	if (locals.membership!.role !== 'student') redirect(303, `/g/${params.gymId}`);
-	return { me: loadMe(params.gymId, locals.user!.id) };
+export const load: PageServerLoad = async ({ locals, params }) => {
+	const userId = locals.user!.id;
+	const profiles = await linkedAthletes(params.gymId, userId);
+	// Staff see this page only for their own linked children (a coach who is also a parent).
+	if (locals.membership!.role !== 'student' && !profiles.length)
+		redirect(303, `/g/${params.gymId}`);
+	return { me: loadMe(params.gymId, userId, profiles) };
 };
 
 /**
- * Everything here is scoped to athletes linked to this login: every query joins `athlete` and
- * filters on `athlete.user_id = userId` (or uses ids that came from such a query).
+ * Everything here is scoped to athletes linked to this login (`athlete_login`, read through
+ * family.ts): every query filters on those athlete ids, and on the gym.
  */
-async function loadMe(gymId: string, userId: string) {
-	const mine = and(eq(athlete.gymId, gymId), eq(athlete.userId, userId));
-	const profilesP = db
-		.select({ id: athlete.id, name: athlete.name })
-		.from(athlete)
-		.where(mine)
-		.orderBy(asc(athlete.name));
+async function loadMe(gymId: string, userId: string, profiles: { id: string; name: string }[]) {
+	const linkedIds = profiles.map((p) => p.id);
+	if (!linkedIds.length) return { curriculum: await getCurriculum(gymId), profiles: [] };
+	const mine = and(eq(athlete.gymId, gymId), inArray(athlete.id, linkedIds));
 	const levelsP = db
 		.select({
 			athleteId: athleteLevel.athleteId,
@@ -56,9 +58,8 @@ async function loadMe(gymId: string, userId: string) {
 		.where(and(mine, eq(group.gymId, gymId), isNull(groupMember.leftOn), isNull(group.archivedAt)))
 		.orderBy(asc(group.kind), asc(group.name));
 
-	const [curriculum, profiles, levelRows, groupRows] = await Promise.all([
+	const [curriculum, levelRows, groupRows] = await Promise.all([
 		getCurriculum(gymId),
-		profilesP,
 		levelsP,
 		groupsP
 	]);
