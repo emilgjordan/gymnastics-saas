@@ -25,7 +25,7 @@ const handleBetterAuth: Handle = async ({ event, resolve }) => {
  * - routes inside an `(owner)` group require owner
  * Runs before both load functions and form actions.
  */
-const handleGymAccess: Handle = async ({ event, resolve }) => {
+export const handleGymAccess: Handle = async ({ event, resolve }) => {
 	const gymId = event.params.gymId;
 	if (!gymId || !event.route.id?.startsWith('/g/[gymId]')) return resolve(event);
 

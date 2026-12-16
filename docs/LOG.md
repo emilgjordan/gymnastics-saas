@@ -5,6 +5,18 @@ decided, what's next. Don't rewrite old entries; correct them with a new one.
 
 Entries up to 2026-12-13 were moved here from the product plan's research log.
 
+## 2026-12-16
+
+- Built roster import from iClassPro / Jackrabbit CSV (branch `claude/roster-import`, PR #14, in review):
+  column guessing, row-by-row preview, all-or-nothing import into an optional level and class/team.
+- Decided: parse in the browser and send only names, birth years and an optional student id; save only
+  names and birth years; no migration. Duplicates match on name + birth year; existing athletes are never
+  moved to another level.
+- Learned: iClassPro's Custom Student List gives one row per student with "LAST, FIRST" names and classes
+  joined in one cell; Jackrabbit's grids export to Excel only, and some of its exports have one row per class.
+- Paste-names on the Athletes and class pages now share `createAthletes()` with import; added vitest (91 tests).
+- Next: merge PR #14; open questions on `.xlsx`, storing student ids, class mapping and parent contacts.
+
 ## 2026-12-15
 
 - Set up the context system: `docs/STATE.md` (working notes), this log, slimmer `CLAUDE.md`, and the

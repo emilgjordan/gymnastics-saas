@@ -13,6 +13,49 @@ import {
 } from './db/schema';
 import { nextLevelOf, summarize, type SkillStatus } from '$lib/progress';
 
+/** The database or an open transaction: helpers that take this can run inside the caller's transaction. */
+export type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Create athletes (pasted names or a roster import), optionally at a level and in a class or team.
+ * The one place athletes are created. The caller must have checked that the level and group belong
+ * to `gymId` and that the group isn't archived. Returns the new ids in the order of `people`.
+ */
+export async function createAthletes(
+	tx: DbOrTx,
+	gymId: string,
+	people: { name: string; birthYear: number | null }[],
+	opts: { level?: { id: string; programId: string } | null; groupId?: string | null } = {}
+) {
+	if (!people.length) return [];
+	const rows = await tx
+		.insert(athlete)
+		.values(people.map((p) => ({ gymId, name: p.name, birthYear: p.birthYear })))
+		.returning({ id: athlete.id });
+	const ids = rows.map((r) => r.id);
+	const { level: lvl, groupId } = opts;
+	if (lvl)
+		await tx
+			.insert(athleteLevel)
+			.values(ids.map((athleteId) => ({ athleteId, programId: lvl.programId, levelId: lvl.id })));
+	if (groupId) await addGroupMembers(tx, groupId, ids);
+	return ids;
+}
+
+/**
+ * Add athletes to a group's current roster; athletes already in it are left as they are.
+ * Returns how many were added.
+ */
+export async function addGroupMembers(tx: DbOrTx, groupId: string, athleteIds: string[]) {
+	if (!athleteIds.length) return 0;
+	const added = await tx
+		.insert(groupMember)
+		.values(athleteIds.map((athleteId) => ({ groupId, athleteId })))
+		.onConflictDoNothing()
+		.returning({ id: groupMember.id });
+	return added.length;
+}
+
 export async function getCurriculum(gymId: string) {
 	const [programs, lvls, events, skills] = await Promise.all([
 		db

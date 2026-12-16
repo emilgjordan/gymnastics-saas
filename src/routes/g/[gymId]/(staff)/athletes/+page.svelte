@@ -21,9 +21,14 @@
 			</Streamed>
 		</div>
 	</div>
-	<button class="btn-primary" onclick={() => (showAdd = !showAdd)}
-		>{showAdd ? 'Close' : 'Add athletes'}</button
-	>
+	<div class="flex gap-2">
+		{#if data.role === 'owner'}
+			<a class="btn-secondary" href="{base}/athletes/import">Import from file</a>
+		{/if}
+		<button class="btn-primary" onclick={() => (showAdd = !showAdd)}
+			>{showAdd ? 'Close' : 'Add athletes'}</button
+		>
+	</div>
 </div>
 
 <Streamed promise={data.list}>
@@ -49,6 +54,12 @@
 		</div>
 	{/snippet}
 	{#snippet children(list)}
-		<AthletesView {list} {base} formMessage={form?.message} bind:showAdd />
+		<AthletesView
+			{list}
+			{base}
+			formMessage={form?.message}
+			canImport={data.role === 'owner'}
+			bind:showAdd
+		/>
 	{/snippet}
 </Streamed>

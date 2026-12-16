@@ -1,15 +1,16 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { athlete, athleteLevel, group, groupMember, level } from '$lib/server/db/schema';
+import { athlete, group, groupMember, level } from '$lib/server/db/schema';
 import {
+	createAthletes,
 	getAthleteLevels,
 	getCurriculum,
 	getStatusesForGym,
 	levelProgressFor,
 	setAthleteLevel
 } from '$lib/server/athletes';
-import { addToGroup, parseNames, removeFromGroup } from '$lib/server/groups';
+import { addToGroup, getGroup, parseNames, removeFromGroup } from '$lib/server/groups';
 import { staff } from '$lib/server/guards';
 import { str } from '$lib/server/util';
 import type { Actions, PageServerLoad } from './$types';
@@ -76,20 +77,16 @@ export const actions: Actions = {
 		const by = Number(str(form, 'birthYear')) || null;
 		const lvl = await levelOf(gymId, str(form, 'levelId'));
 		const groupId = str(form, 'groupId');
-		const created = await db.transaction(async (tx) => {
-			const rows = await tx
-				.insert(athlete)
-				.values(names.map((name) => ({ gymId, name, birthYear: by })))
-				.returning({ id: athlete.id });
-			if (lvl)
-				await tx
-					.insert(athleteLevel)
-					.values(
-						rows.map((r) => ({ athleteId: r.id, programId: lvl.programId, levelId: lvl.id }))
-					);
-			return rows.map((r) => r.id);
-		});
-		if (groupId) await addToGroup(gymId, groupId, created);
+		const g = groupId ? await getGroup(gymId, groupId) : null;
+		if (g?.archivedAt) return fail(400, { message: 'That group is archived' });
+		await db.transaction((tx) =>
+			createAthletes(
+				tx,
+				gymId,
+				names.map((name) => ({ name, birthYear: by })),
+				{ level: lvl, groupId: g?.id }
+			)
+		);
 		return { created: names.length };
 	},
 	/**

@@ -16,8 +16,15 @@
 		list,
 		base,
 		formMessage,
+		canImport = false,
 		showAdd = $bindable()
-	}: { list: List; base: string; formMessage?: string; showAdd: boolean } = $props();
+	}: {
+		list: List;
+		base: string;
+		formMessage?: string;
+		canImport?: boolean;
+		showAdd: boolean;
+	} = $props();
 
 	let q = $state('');
 	let groupFilter = $state(page.url.searchParams.get('group') ?? '');
@@ -84,7 +91,14 @@
 			<label class="label" for="names">Name(s)</label>
 			<textarea class="input h-36" id="names" name="names" required placeholder={namesPlaceholder}
 			></textarea>
-			<p class="mt-1 text-xs text-slate-500">Paste a list to add several at once.</p>
+			<p class="mt-1 text-xs text-slate-500">
+				Paste a list to add several at once.
+				{#if canImport}
+					Have an export from iClassPro or Jackrabbit?
+					<a class="font-medium text-slate-700 underline" href="{base}/athletes/import">Import it</a
+					>.
+				{/if}
+			</p>
 		</div>
 		<div>
 			<label class="label" for="groupId">Class or team</label>
