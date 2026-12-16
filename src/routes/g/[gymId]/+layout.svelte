@@ -8,7 +8,7 @@
 	const base = $derived(`/g/${data.gym.id}`);
 	const nav = $derived(
 		data.role === 'student'
-			? [{ href: `${base}/me`, label: 'My progress', icon: 'star' }]
+			? [{ href: `${base}/me`, label: data.familyLabel, icon: 'star' }]
 			: [
 					{ href: base, label: 'Dashboard', icon: 'home', exact: true },
 					{ href: `${base}/athletes`, label: 'Athletes', icon: 'users' },
@@ -16,6 +16,9 @@
 					{ href: `${base}/teams`, label: 'Teams', icon: 'flag' },
 					{ href: `${base}/curriculum`, label: 'Curriculum', icon: 'list' },
 					{ href: `${base}/library`, label: 'Skill library', icon: 'book' },
+					...(data.staffFamily
+						? [{ href: `${base}/me`, label: data.familyLabel, icon: 'star' }]
+						: []),
 					...(data.role === 'owner'
 						? [
 								{ href: `${base}/staff`, label: 'Coaches & staff', icon: 'shield' },
@@ -106,7 +109,7 @@
 		<div class="border-t border-slate-200 p-4">
 			<p class="truncate text-sm font-medium text-slate-900">{data.user?.name}</p>
 			<p class="truncate text-xs text-slate-500">
-				{data.user?.email} · <span class="capitalize">{data.role}</span>
+				{data.user?.email} · {data.roleLabel}
 			</p>
 			<div class="mt-3 flex gap-2">
 				<a href="/app" class="btn-secondary flex-1 btn-sm">Switch gym</a>

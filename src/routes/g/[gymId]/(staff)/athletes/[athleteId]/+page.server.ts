@@ -1,17 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, asc, desc, eq, isNull, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import {
-	athlete,
-	athleteLevel,
-	group,
-	groupMember,
-	invite,
-	level,
-	member,
-	program,
-	user
-} from '$lib/server/db/schema';
+import { athlete, athleteLevel, group, groupMember, level, program } from '$lib/server/db/schema';
 import {
 	getAthleteInGym,
 	getAthleteSkills,
@@ -22,8 +12,15 @@ import {
 import { addToGroup, moveUpActions, removeFromGroup } from '$lib/server/groups';
 import { getHistory, latestNotes, type Viewer } from '$lib/server/history';
 import { staffHistoryActions } from '$lib/server/historyRoutes';
-import { createInvite } from '$lib/server/invites';
-import { staff } from '$lib/server/guards';
+import {
+	athleteInvites,
+	createAthleteInvite,
+	currentYear,
+	revokeAthleteInvite
+} from '$lib/server/invites';
+import { loginsForAthlete, removeLink } from '$lib/server/family';
+import { owner, staff } from '$lib/server/guards';
+import { selfInviteRule } from '$lib/age';
 import { str } from '$lib/server/util';
 import { isStatus } from '$lib/progress';
 import type { Actions, PageServerLoad } from './$types';
@@ -39,8 +36,7 @@ export const load: PageServerLoad = async (event) => {
 			id: athlete.id,
 			name: athlete.name,
 			birthYear: athlete.birthYear,
-			notes: athlete.notes,
-			userId: athlete.userId
+			notes: athlete.notes
 		})
 		.from(athlete)
 		.where(and(eq(athlete.id, athleteId), eq(athlete.gymId, gymId)))
@@ -48,7 +44,8 @@ export const load: PageServerLoad = async (event) => {
 		.then((r) => r[0] ?? null);
 	const groupsP = athleteGroups(gymId, athleteId);
 	const levelsP = athleteLevelNames(gymId, athleteId);
-	const view = loadAthleteView(gymId, athleteId, headerP, url.origin, { userId, role });
+	const view = loadAthleteView(gymId, athleteId, url.origin, { userId, role });
+	const year = currentYear();
 	const [a, groups, levels] = await Promise.all([headerP, groupsP, levelsP]);
 	if (!a) {
 		view.catch(() => {});
@@ -61,6 +58,7 @@ export const load: PageServerLoad = async (event) => {
 			birthYear: a.birthYear,
 			notes: a.notes,
 			levels,
+			selfInvite: selfInviteRule(a.birthYear, year),
 			groups: groups.filter((g) => !g.leftOn && !g.archivedAt),
 			pastGroups: groups.filter((g) => g.leftOn)
 		},
@@ -104,14 +102,8 @@ function athleteGroups(gymId: string, athleteId: string) {
 		.orderBy(asc(group.kind), desc(groupMember.joinedOn), asc(group.name));
 }
 
-async function loadAthleteView(
-	gymId: string,
-	athleteId: string,
-	headerP: Promise<{ userId: string | null } | null>,
-	origin: string,
-	viewer: Viewer
-) {
-	const [curriculum, st, groups, history, notes, linked, openInvite] = await Promise.all([
+async function loadAthleteView(gymId: string, athleteId: string, origin: string, viewer: Viewer) {
+	const [curriculum, st, groups, history, notes, logins, invites] = await Promise.all([
 		getCurriculum(gymId),
 		getAthleteSkills(athleteId),
 		db
@@ -121,22 +113,9 @@ async function loadAthleteView(
 			.orderBy(asc(group.name)),
 		getHistory({ gymId, athleteId, limit: 5 }, viewer),
 		latestNotes([athleteId]),
-		headerP.then((a) =>
-			a?.userId
-				? db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, a.userId))
-				: []
-		),
-		db
-			.select({ token: invite.token, expiresAt: invite.expiresAt })
-			.from(invite)
-			.where(
-				and(
-					eq(invite.athleteId, athleteId),
-					isNull(invite.usedAt),
-					gt(invite.expiresAt, new Date())
-				)
-			)
-			.limit(1)
+		// Names and emails of family logins are for owners only; coaches see how many there are.
+		loginsForAthlete(gymId, athleteId),
+		athleteInvites(gymId, athleteId)
 	]);
 	const statuses = Object.fromEntries(
 		[...st].map(([k, v]) => [k, { status: v.status, masteredAt: v.masteredAt }])
@@ -148,8 +127,26 @@ async function loadAthleteView(
 		groups,
 		history,
 		latestNotes: notes.get(athleteId) ?? {},
-		login: linked[0] ?? null,
-		inviteUrl: openInvite[0] ? `${origin}/invite/${openInvite[0].token}` : null
+		loginCount: logins.length,
+		logins:
+			viewer.role === 'owner'
+				? logins.map((l) => ({
+						userId: l.userId,
+						name: l.name,
+						email: l.email,
+						relation: l.relation,
+						// false only for links made before confirmations existed (migrated)
+						confirmed: !!l.confirmedAt
+					}))
+				: [],
+		invites: invites.map((i) => ({
+			id: i.id,
+			relation: i.relation,
+			expiresAt: i.expiresAt,
+			refused: !!i.refusedAt,
+			url: i.refusedAt ? null : `${origin}/invite/${i.token}`
+		})),
+		refusal: invites.some((i) => i.refusedAt)
 	};
 }
 
@@ -216,26 +213,33 @@ export const actions: Actions = {
 	},
 	invite: async (event) => {
 		const { gymId, userId, a } = await load404(event);
-		if (a.userId) return fail(400, { message: 'This athlete already has a login' });
-		await createInvite({ gymId, role: 'student', athleteId: a.id, createdBy: userId });
+		const form = await event.request.formData();
+		const relation = str(form, 'relation') === 'self' ? 'self' : 'guardian';
+		const r = await createAthleteInvite({
+			gymId,
+			athleteId: a.id,
+			birthYear: a.birthYear,
+			relation,
+			createdBy: userId,
+			staffConfirmed13: form.get('confirm13') === 'on',
+			year: currentYear()
+		});
+		if (!r.ok) return fail(400, { message: r.message });
 		return { invited: true };
 	},
+	revokeInvite: async (event) => {
+		const { gymId, role, a } = await load404(event);
+		const id = str(await event.request.formData(), 'id');
+		const ok = await revokeAthleteInvite(gymId, a.id, id, role === 'owner');
+		if (!ok) return fail(400, { message: 'Only an owner can clear that.' });
+	},
+	/** Owners only: remove one login's link to this athlete. */
 	unlink: async (event) => {
-		const { gymId, a } = await load404(event);
-		if (a.userId) {
-			const uid = a.userId;
-			await db.update(athlete).set({ userId: null }).where(eq(athlete.id, a.id));
-			// remove the student membership if they no longer have any athlete profile here
-			const others = await db
-				.select({ id: athlete.id })
-				.from(athlete)
-				.where(and(eq(athlete.gymId, gymId), eq(athlete.userId, uid)));
-			if (!others.length) {
-				await db
-					.delete(member)
-					.where(and(eq(member.gymId, gymId), eq(member.userId, uid), eq(member.role, 'student')));
-			}
-		}
+		const { gymId } = owner(event);
+		const a = await getAthleteInGym(gymId, event.params.athleteId!);
+		if (!a) error(404, 'Athlete not found');
+		const ok = await removeLink(gymId, a.id, str(await event.request.formData(), 'userId'));
+		if (!ok) return fail(404, { message: 'That login is not linked to this athlete' });
 		return { unlinked: true };
 	},
 	delete: async (event) => {

@@ -1,5 +1,5 @@
 /**
- * Creates a demo gym with an owner, two coaches, two athlete logins, two programs
+ * Creates a demo gym with an owner, two coaches, two parent logins (Emma's and Liam's), two programs
  * (Rec gymnastics and USAG Levels), teams, classes with meeting times, athletes and
  * some random progress and coach notes.
  *
@@ -22,6 +22,7 @@ const {
 	groupMeeting,
 	groupMember,
 	athlete,
+	athleteLogin,
 	athleteLevel,
 	athleteSkill,
 	skillLog,
@@ -42,8 +43,8 @@ const people = [
 	{ key: 'owner', name: 'Olivia Owner', email: 'owner@demo.test' },
 	{ key: 'coach', name: 'Carlos Coach', email: 'coach@demo.test' },
 	{ key: 'coach2', name: 'Dana Diaz', email: 'coach2@demo.test' },
-	{ key: 'emma', name: 'Emma Johnson', email: 'emma@demo.test' },
-	{ key: 'liam', name: 'Liam Chen', email: 'liam@demo.test' }
+	{ key: 'emma', name: 'Kate Johnson', email: 'emma@demo.test' },
+	{ key: 'liam', name: 'Wei Chen', email: 'liam@demo.test' }
 ] as const;
 
 async function main() {
@@ -243,11 +244,18 @@ async function main() {
 			.values({
 				gymId: g.id,
 				name: r.name,
-				userId: r.user ?? null,
 				birthYear: 2012 + (n % 6),
 				createdAt: new Date(Date.now() - 150 * 86400_000)
 			})
 			.returning();
+		if (r.user)
+			await db.insert(athleteLogin).values({
+				athleteId: a.id,
+				userId: r.user,
+				relation: 'guardian',
+				confirmedAt: new Date(),
+				invitedBy: uid.owner
+			});
 		for (const [prog, idx] of Object.entries(r.levels) as [Prog, number][])
 			await db
 				.insert(athleteLevel)

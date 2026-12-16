@@ -29,8 +29,7 @@
 	<div class="mx-auto max-w-lg card p-8 text-center">
 		<h1 class="text-xl font-semibold">You're in!</h1>
 		<p class="mt-2 muted">
-			Your coach hasn't linked an athlete profile to your login yet. Ask them to send you your
-			personal invite link.
+			No athlete is linked to your login yet. Ask your gym to send you an invite link.
 		</p>
 	</div>
 {/if}
@@ -50,8 +49,9 @@
 		})}
 	{@const working = cards.flatMap((x) => x.working)}
 	{@const totalMastered = Object.values(p.statuses).filter((s) => s.status === 'mastered').length}
+	{@const first = p.athlete.name.split(' ')[0]}
 	<div class="mb-12">
-		<h1 class="page-title">Hi, {p.athlete.name.split(' ')[0]}! 👋</h1>
+		<h1 class="page-title">{p.self ? `Hi, ${first}! 👋` : `${first}'s progress`}</h1>
 		<p class="mt-1 muted">
 			{cards.length ? cards.map((x) => x.title).join(' · ') : 'No level assigned yet'}
 			· {totalMastered} skill{totalMastered === 1 ? '' : 's'} mastered
@@ -59,7 +59,9 @@
 
 		{#if p.groups.length}
 			<section class="mt-6 card">
-				<h2 class="border-b border-slate-100 px-5 py-3 font-semibold">My classes & teams</h2>
+				<h2 class="border-b border-slate-100 px-5 py-3 font-semibold">
+					{p.self ? 'My' : `${first}'s`} classes & teams
+				</h2>
 				<ul class="divide-y divide-slate-100">
 					{#each p.groups as g (g.id)}
 						<li
@@ -100,13 +102,19 @@
 					</p>
 					{#if prog.complete}
 						<p class="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-							🎉 You've mastered every skill in this level! Talk to your coach about moving up.
+							🎉 {p.self
+								? "You've mastered every skill in this level! Talk to your coach about moving up."
+								: `${first} has mastered every skill in this level! Ask ${first}'s coach about moving up.`}
 						</p>
 					{/if}
 				</div>
 			{:else}
 				<div class="card p-5">
-					<p class="text-sm text-slate-600">Your coach hasn't set your level yet.</p>
+					<p class="text-sm text-slate-600">
+						{p.self
+							? "Your coach hasn't set your level yet."
+							: `${first}'s coach hasn't set a level yet.`}
+					</p>
 				</div>
 			{/each}
 		</div>

@@ -12,13 +12,14 @@ import {
 } from '$lib/server/athletes';
 import { addToGroup, getGroup, parseNames, removeFromGroup } from '$lib/server/groups';
 import { staff } from '$lib/server/guards';
+import { loginCounts } from '$lib/server/family';
 import { str } from '$lib/server/util';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params }) => ({ list: loadAthletes(params.gymId) });
 
 async function loadAthletes(gymId: string) {
-	const [rows, groups, memberships, curriculum, levels, statuses] = await Promise.all([
+	const [rows, groups, memberships, curriculum, levels, statuses, logins] = await Promise.all([
 		db.select().from(athlete).where(eq(athlete.gymId, gymId)).orderBy(asc(athlete.name)),
 		db
 			.select({ id: group.id, name: group.name, kind: group.kind })
@@ -32,7 +33,8 @@ async function loadAthletes(gymId: string) {
 			.where(and(eq(group.gymId, gymId), isNull(groupMember.leftOn), isNull(group.archivedAt))),
 		getCurriculum(gymId),
 		getAthleteLevels(gymId),
-		getStatusesForGym(gymId)
+		getStatusesForGym(gymId),
+		loginCounts(gymId)
 	]);
 	return {
 		groups,
@@ -44,7 +46,7 @@ async function loadAthletes(gymId: string) {
 				id: a.id,
 				name: a.name,
 				birthYear: a.birthYear,
-				hasLogin: !!a.userId,
+				hasLogin: logins.has(a.id),
 				groupIds: memberships.filter((m) => m.athleteId === a.id).map((m) => m.groupId),
 				levels: lv,
 				progress: Object.fromEntries(

@@ -12,6 +12,7 @@
 	import { submit } from '$lib/forms';
 	import { groupHref } from '$lib/groups';
 	import { shortDate } from '$lib/history';
+	import { relationLabel } from '$lib/family';
 	import { createOptimistic } from '$lib/optimistic.svelte';
 	import { nextLevelOf, summarize, type SkillStatus } from '$lib/progress';
 	import type { LatestNote } from '$lib/history';
@@ -33,7 +34,11 @@
 	);
 	const groupIds = $derived(new Set(athlete.groups.map((g) => g.id)));
 	const joinable = $derived(v.groups.filter((g) => !groupIds.has(g.id)));
-	let copied = $state(false);
+	let copied = $state<string | null>(null);
+	let inviteFor = $state<'guardian' | 'self'>('guardian');
+	const isOwner = $derived(page.data.role === 'owner');
+	const firstName = $derived(athlete.name.split(' ')[0]);
+	const selfBlocked = $derived(athlete.selfInvite === 'parent_only' || v.refusal);
 	let offer = $state<Offer | null>(null);
 
 	// Status clicks show instantly (incl. the progress card); the server catches up in the background.
@@ -86,10 +91,10 @@
 		pushState(skillHref(skillId), { skillHistory: { athleteId: athlete.id, skillId } });
 	}
 
-	async function copy(text: string) {
+	async function copy(id: string, text: string) {
 		await navigator.clipboard.writeText(text);
-		copied = true;
-		setTimeout(() => (copied = false), 2000);
+		copied = id;
+		setTimeout(() => (copied = null), 2000);
 	}
 </script>
 
@@ -261,59 +266,164 @@
 	</div>
 
 	<div class="self-start card p-5">
-		<p class="text-xs font-medium text-slate-500">Athlete login</p>
-		{#if v.login}
-			<p class="mt-2 text-sm">Linked to <span class="font-medium">{v.login.email}</span></p>
-			<form
-				method="POST"
-				action="?/unlink"
-				use:enhance={submit({ success: 'Login unlinked' })}
-				class="mt-3"
-			>
-				<button
-					class="btn-ghost btn-sm text-red-600"
-					onclick={(e) => {
-						if (!confirm('Remove this login from the athlete?')) e.preventDefault();
-					}}>Unlink login</button
-				>
-			</form>
-		{:else if v.inviteUrl}
-			<p class="mt-2 text-sm text-slate-600">
-				Share this link with {athlete.name.split(' ')[0]} (or their parent) so they can log in and see
-				their progress:
-			</p>
-			<div class="mt-2 flex gap-2">
-				<input
-					class="input py-1 text-xs"
-					readonly
-					value={v.inviteUrl}
-					onfocus={(e) => e.currentTarget.select()}
-				/>
-				<button class="btn-secondary btn-sm" onclick={() => copy(v.inviteUrl!)}
-					>{copied ? 'Copied!' : 'Copy'}</button
-				>
-			</div>
-			<form
-				method="POST"
-				action="?/invite"
-				use:enhance={submit({ success: 'New link created' })}
-				class="mt-2"
-			>
-				<button class="text-xs text-slate-500 hover:underline">Generate a new link</button>
-			</form>
+		<p class="text-xs font-medium text-slate-500">Family logins</p>
+		{#if isOwner}
+			{#if v.logins.length}
+				<ul class="mt-2 space-y-2">
+					{#each v.logins as l (l.userId)}
+						<li class="flex items-start gap-2 text-sm">
+							<div class="min-w-0 flex-1">
+								<p class="font-medium">
+									{l.name}
+									<span class="text-xs font-normal text-slate-500"
+										>({relationLabel(l.relation)})</span
+									>
+								</p>
+								<p class="truncate text-xs text-slate-500">{l.email}</p>
+								{#if !l.confirmed}
+									<p class="text-xs text-amber-700">Linked before confirmations</p>
+								{/if}
+							</div>
+							<form
+								method="POST"
+								action="?/unlink"
+								use:enhance={submit({ success: 'Login removed' })}
+							>
+								<input type="hidden" name="userId" value={l.userId} />
+								<button
+									class="text-xs text-slate-400 hover:text-red-600"
+									onclick={(e) => {
+										if (!confirm(`Remove ${l.name}'s access to ${athlete.name}?`))
+											e.preventDefault();
+									}}>Remove</button
+								>
+							</form>
+						</li>
+					{/each}
+				</ul>
+			{:else}
+				<p class="mt-2 text-sm text-slate-600">No one is following {firstName} yet.</p>
+			{/if}
 		{:else}
 			<p class="mt-2 text-sm text-slate-600">
-				Let this athlete log in to follow their own progress.
+				{v.loginCount === 0
+					? `No one is following ${firstName} yet.`
+					: `${v.loginCount} family ${v.loginCount === 1 ? 'login' : 'logins'}.`}
 			</p>
-			<form
-				method="POST"
-				action="?/invite"
-				use:enhance={submit({ success: 'Invite link created' })}
-				class="mt-3"
-			>
-				<button class="btn-secondary btn-sm">Create invite link</button>
-			</form>
 		{/if}
+
+		{#if v.invites.length}
+			<ul class="mt-4 space-y-3 border-t border-slate-100 pt-3">
+				{#each v.invites as i (i.id)}
+					<li class="text-sm">
+						<p class="text-xs font-medium text-slate-500">
+							{i.relation === 'self'
+								? `Invite for ${firstName}`
+								: 'Invite for a parent or guardian'}
+						</p>
+						{#if i.refused}
+							<p class="mt-1 text-xs text-slate-600">
+								Someone who opened this link said they were under 13, so no account was made. Send a
+								parent invite instead.
+							</p>
+							{#if isOwner}
+								<form
+									method="POST"
+									action="?/revokeInvite"
+									use:enhance={submit({ success: 'Cleared' })}
+									class="mt-1"
+								>
+									<input type="hidden" name="id" value={i.id} />
+									<button
+										class="text-xs text-slate-400 hover:text-red-600"
+										onclick={(e) => {
+											if (
+												!confirm(
+													`Only clear this if you know ${firstName} is now 13 or older. It lets you send ${firstName} their own link again.`
+												)
+											)
+												e.preventDefault();
+										}}>Clear</button
+									>
+								</form>
+							{/if}
+						{:else if i.url}
+							<div class="mt-1 flex gap-2">
+								<input
+									class="input py-1 text-xs"
+									readonly
+									value={i.url}
+									onfocus={(e) => e.currentTarget.select()}
+								/>
+								<button class="btn-secondary btn-sm" onclick={() => copy(i.id, i.url!)}
+									>{copied === i.id ? 'Copied!' : 'Copy'}</button
+								>
+							</div>
+							<div class="mt-1 flex items-center gap-3 text-xs text-slate-400">
+								<span>Works once · expires {shortDate(i.expiresAt)}</span>
+								<form
+									method="POST"
+									action="?/revokeInvite"
+									use:enhance={submit({ success: 'Invite revoked' })}
+								>
+									<input type="hidden" name="id" value={i.id} />
+									<button class="hover:text-red-600">Revoke</button>
+								</form>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<form
+			method="POST"
+			action="?/invite"
+			use:enhance={submit({
+				success: 'Invite link created',
+				reset: false,
+				onSuccess: () => (inviteFor = 'guardian')
+			})}
+			class="mt-4 space-y-2 border-t border-slate-100 pt-3"
+		>
+			<p class="text-xs font-medium text-slate-500">Who is this link for?</p>
+			<label class="flex items-center gap-2 text-sm">
+				<input type="radio" name="relation" value="guardian" bind:group={inviteFor} />
+				A parent or guardian
+			</label>
+			<label class="flex items-center gap-2 text-sm" class:text-slate-400={selfBlocked}>
+				<input
+					type="radio"
+					name="relation"
+					value="self"
+					bind:group={inviteFor}
+					disabled={selfBlocked}
+				/>
+				{firstName} themselves
+			</label>
+			{#if athlete.selfInvite === 'parent_only'}
+				<p class="text-xs text-slate-500">
+					{firstName} is under 13 (born {athlete.birthYear}), so only a parent can have a login.
+				</p>
+			{:else if v.refusal}
+				<p class="text-xs text-slate-500">
+					Someone who opened an earlier link for {firstName} said they were under 13.
+				</p>
+			{:else if inviteFor === 'self' && athlete.selfInvite === 'needs_staff_confirmation'}
+				<label class="flex items-start gap-2 text-sm">
+					<input type="checkbox" name="confirm13" required class="mt-0.5" />
+					<span
+						>This athlete is 13 or older
+						<span class="block text-xs text-slate-500"
+							>{athlete.birthYear
+								? `Born in ${athlete.birthYear}, so 13 only after this year's birthday.`
+								: 'No birth year on file.'}</span
+						></span
+					>
+				</label>
+			{/if}
+			<button class="btn-secondary btn-sm">Create invite link</button>
+		</form>
 	</div>
 </div>
 

@@ -5,6 +5,7 @@
 	import ListSkeleton from '$lib/components/skeletons/ListSkeleton.svelte';
 	import { submit } from '$lib/forms';
 	import { shortDate } from '$lib/history';
+	import { relationLabel } from '$lib/family';
 	let { data, form } = $props();
 	let copiedId = $state<string | null>(null);
 	const base = $derived(`/g/${data.gym.id}`);
@@ -99,6 +100,15 @@
 									>{/if}
 							</p>
 							<p class="text-xs text-slate-500">{m.email}</p>
+							{#if m.athletes.length}
+								<p class="text-xs text-slate-500">
+									Family view: {#each m.athletes as a, i (a.id)}{i ? ', ' : ''}<a
+											class="text-indigo-600 hover:underline"
+											href="{base}/athletes/{a.id}">{a.name}</a
+										>
+										<span class="text-slate-400">({relationLabel(a.relation)})</span>{/each}
+								</p>
+							{/if}
 						</div>
 						<form
 							method="POST"
@@ -130,7 +140,7 @@
 
 		<section class="mt-6 card">
 			<h2 class="border-b border-slate-100 px-4 py-3 font-semibold">
-				Athlete logins ({p.students.length})
+				Family logins ({p.students.length})
 			</h2>
 			{#if p.students.length}
 				<ul class="divide-y divide-slate-100">
@@ -143,7 +153,9 @@
 									{#each m.athletes as a, i (a.id)}{i ? ', ' : ''}<a
 											class="text-indigo-600 hover:underline"
 											href="{base}/athletes/{a.id}">{a.name}</a
-										>{:else}no athlete linked{/each}
+										>
+										<span class="text-slate-400">({relationLabel(a.relation)})</span>{:else}no
+										athlete linked{/each}
 								</p>
 							</div>
 							<form method="POST" action="?/remove" use:enhance={submit({ success: 'Removed' })}>
@@ -158,7 +170,9 @@
 					{/each}
 				</ul>
 			{:else}
-				<p class="px-4 py-4 muted">Invite athletes from their profile page on the Athletes tab.</p>
+				<p class="px-4 py-4 muted">
+					Invite parents (or athletes 13 and older) from the athlete's page on the Athletes tab.
+				</p>
 			{/if}
 		</section>
 	{/snippet}
