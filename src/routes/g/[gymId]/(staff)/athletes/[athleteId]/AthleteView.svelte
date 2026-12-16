@@ -379,7 +379,11 @@
 		<form
 			method="POST"
 			action="?/invite"
-			use:enhance={submit({ success: 'Invite link created' })}
+			use:enhance={submit({
+				success: 'Invite link created',
+				reset: false,
+				onSuccess: () => (inviteFor = 'guardian')
+			})}
 			class="mt-4 space-y-2 border-t border-slate-100 pt-3"
 		>
 			<p class="text-xs font-medium text-slate-500">Who is this link for?</p>
