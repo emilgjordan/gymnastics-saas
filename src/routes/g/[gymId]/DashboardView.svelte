@@ -2,10 +2,22 @@
 	import { onMount } from 'svelte';
 	import ActivityList from '$lib/components/ActivityList.svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
-	import { byNextMeeting, formatMeeting, isoWeekday, meetsToday } from '$lib/schedule';
+	import {
+		byNextMeeting,
+		formatMeeting,
+		meetsToday,
+		todaysMeetings,
+		type Meeting,
+		type TimeZone
+	} from '$lib/schedule';
 	import type { PageData } from './$types';
 
-	let { d, gymId, role }: { d: Awaited<PageData['dashboard']>; gymId: string; role: string } =
+	let {
+		d,
+		gymId,
+		role,
+		timeZone
+	}: { d: Awaited<PageData['dashboard']>; gymId: string; role: string; timeZone: TimeZone } =
 		$props();
 	const base = $derived(`/g/${gymId}`);
 	const cards = $derived([
@@ -16,18 +28,19 @@
 		{ label: 'Mastered (30 days)', value: d.stats.mastered30, href: null }
 	]);
 
-	// "Today" is the viewer's own day: computed in the browser, not on the server.
+	// "Today" is the gym's day (the viewer's own if the gym has no time zone). Worked out in the
+	// browser once mounted, so the clock is read when the page is seen, not when it was rendered.
 	let now = $state<Date | null>(null);
 	onMount(() => (now = new Date()));
 	const classList = $derived.by(() => {
 		if (!now) return { title: 'My classes', items: d.myClasses };
-		if (d.myClasses.length) return { title: 'My classes', items: byNextMeeting(d.myClasses, now) };
-		const today = d.classes.filter((c) => meetsToday(c.meetings, now!));
-		return { title: "Today's classes", items: byNextMeeting(today, now) };
+		if (d.myClasses.length)
+			return { title: 'My classes', items: byNextMeeting(d.myClasses, timeZone, now) };
+		const today = d.classes.filter((c) => meetsToday(c.meetings, timeZone, now!));
+		return { title: "Today's classes", items: byNextMeeting(today, timeZone, now) };
 	});
 	const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-	const todaysTimes = (ms: { weekday: number; startTime: string; durationMinutes: number }[]) =>
-		now ? ms.filter((m) => m.weekday === isoWeekday(now!)) : [];
+	const todaysTimes = (ms: Meeting[]) => (now ? todaysMeetings(ms, timeZone, now) : []);
 </script>
 
 {#snippet progress(g: { avg: number; athleteCount: number })}

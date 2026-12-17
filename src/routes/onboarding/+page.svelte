@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import Logo from '$lib/components/Logo.svelte';
 	import FormError from '$lib/components/FormError.svelte';
+	import TimeZoneField from '$lib/components/TimeZoneField.svelte';
 	let { data, form } = $props();
 </script>
 
@@ -32,6 +33,7 @@
 					required
 				/>
 			</div>
+			<TimeZoneField prefill />
 			<fieldset>
 				<legend class="label">Start with</legend>
 				<div class="space-y-2">

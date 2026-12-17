@@ -82,7 +82,10 @@ async function main() {
 		});
 	}
 
-	const [g] = await db.insert(gym).values({ name: 'Riverside Gymnastics (demo)' }).returning();
+	const [g] = await db
+		.insert(gym)
+		.values({ name: 'Riverside Gymnastics (demo)', timeZone: 'America/Los_Angeles' })
+		.returning();
 	const programIds = await seedCurriculum(db, g.id, ['rec', 'usag'], { rec: 'Rec gymnastics' });
 
 	const [ownerM] = await db

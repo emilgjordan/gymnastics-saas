@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { createGym } from '$lib/server/gyms';
+import { isTimeZone } from '$lib/schedule';
 import { str } from '$lib/server/util';
 import { starterPrograms } from '$lib/server/template';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,8 +18,13 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const name = str(form, 'name');
 		if (!name) return fail(400, { message: 'Please give your gym a name' });
+		// Prefilled from the browser; without JavaScript it may be empty, which falls back to device time.
+		const timeZone = str(form, 'timeZone');
+		if (timeZone && !isTimeZone(timeZone))
+			return fail(400, { message: 'Pick a time zone from the list' });
 		const g = await createGym({
 			name,
+			timeZone: timeZone || null,
 			ownerUserId: locals.user.id,
 			programs: form.getAll('programs').map(String)
 		});

@@ -1,17 +1,20 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from './db';
 import {
 	apparatus,
 	athlete,
 	athleteLevel,
 	athleteSkill,
+	group,
 	groupMember,
+	gym,
 	level,
 	program,
 	skill,
 	skillLog
 } from './db/schema';
 import { nextLevelOf, summarize, type SkillStatus } from '$lib/progress';
+import { localDate } from '$lib/schedule';
 
 /** The database or an open transaction: helpers that take this can run inside the caller's transaction. */
 export type DbOrTx = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -43,14 +46,31 @@ export async function createAthletes(
 }
 
 /**
- * Add athletes to a group's current roster; athletes already in it are left as they are.
- * Returns how many were added.
+ * Today's date ("2026-12-17") in the time zone of the gym that owns `groupId`: the day roster joins
+ * and leaves are recorded on. Falls back to the database's own day (`current_date`, usually UTC) for a
+ * gym with no time zone set. Worked out here rather than with Postgres `at time zone`, since Postgres
+ * builds don't all know the older zone names browsers report (e.g. "Asia/Calcutta").
+ */
+export async function gymToday(tx: DbOrTx, groupId: string) {
+	const [row] = await tx
+		.select({ timeZone: gym.timeZone, dbToday: sql<string>`current_date::text` })
+		.from(group)
+		.innerJoin(gym, eq(gym.id, group.gymId))
+		.where(eq(group.id, groupId));
+	if (!row) throw new Error(`No group ${groupId}`);
+	return localDate(row.timeZone) ?? row.dbToday;
+}
+
+/**
+ * Add athletes to a group's current roster, joining on the gym's today; athletes already in it are
+ * left as they are. Returns how many were added.
  */
 export async function addGroupMembers(tx: DbOrTx, groupId: string, athleteIds: string[]) {
 	if (!athleteIds.length) return 0;
+	const joinedOn = await gymToday(tx, groupId);
 	const added = await tx
 		.insert(groupMember)
-		.values(athleteIds.map((athleteId) => ({ groupId, athleteId })))
+		.values(athleteIds.map((athleteId) => ({ groupId, athleteId, joinedOn })))
 		.onConflictDoNothing()
 		.returning({ id: groupMember.id });
 	return added.length;

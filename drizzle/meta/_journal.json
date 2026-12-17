@@ -64,6 +64,13 @@
       "when": 1797443688255,
       "tag": "0008_athlete_login",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797537238555,
+      "tag": "0009_gym_time_zone",
+      "breakpoints": true
     }
   ]
 }

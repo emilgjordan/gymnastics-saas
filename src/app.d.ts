@@ -8,7 +8,7 @@ declare global {
 			user?: User;
 			session?: Session;
 			/** Set for any route under /g/[gymId] */
-			gym?: { id: string; name: string };
+			gym?: { id: string; name: string; timeZone: string | null };
 			membership?: { id: string; role: Role };
 		}
 		interface PageState {
