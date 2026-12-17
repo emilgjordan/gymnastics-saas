@@ -103,7 +103,7 @@
 					onclick={(e) => {
 						if (
 							!confirm(
-								`Archive ${g.name}? It disappears from lists and its ${plural(v.athletes.length, 'athlete')} are marked as having left today.`
+								`Archive ${g.name}? It disappears from lists and its ${plural(v.athletes.length, 'athlete')} are marked as having left today. Restoring it brings them back.`
 							)
 						)
 							e.preventDefault();

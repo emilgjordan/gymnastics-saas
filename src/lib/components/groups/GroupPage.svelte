@@ -7,7 +7,7 @@
 	import { submit } from '$lib/forms';
 	import { formatMeeting } from '$lib/schedule';
 	import { shortDate } from '$lib/history';
-	import { kindPath } from '$lib/groups';
+	import { kindPath, restoredMessage } from '$lib/groups';
 	import type { loadGroupPage } from '$lib/server/groups';
 	import GroupView from './GroupView.svelte';
 
@@ -59,11 +59,21 @@
 	>
 		<p>
 			Archived on {shortDate(g.archivedAt)}. Hidden from lists; the roster below is history.
+			Restoring brings back the athletes who were on it when it was archived.
 		</p>
 		<form
 			method="POST"
 			action="?/unarchive"
-			use:enhance={submit({ success: `${isClass ? 'Class' : 'Team'} restored` })}
+			use:enhance={submit({
+				success: (r) =>
+					r.type === 'success'
+						? restoredMessage(
+								g.kind,
+								Number(r.data?.restored) || 0,
+								(r.data?.skipped as string[] | undefined) ?? []
+							)
+						: undefined
+			})}
 		>
 			<button class="btn-secondary btn-sm">Restore</button>
 		</form>

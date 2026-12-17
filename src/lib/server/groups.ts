@@ -32,14 +32,15 @@ import {
 	moveUp,
 	programFor,
 	setSkillStatus,
-	type Curriculum
+	type Curriculum,
+	type DbOrTx
 } from './athletes';
 import { staff } from './guards';
 import { str } from './util';
 import { isStatus } from '$lib/progress';
 import { sortMeetings, type Meeting } from '$lib/schedule';
 
-import { kindLabel, kindPath } from '$lib/groups';
+import { kindLabel, kindPath, pastOnly } from '$lib/groups';
 
 export async function getGroup(gymId: string, groupId: string, kind?: GroupKind) {
 	const [g] = await db
@@ -313,9 +314,9 @@ export async function groupView(gymId: string, groupId: string) {
 				progress: levelProgressFor(a.id, ownLevelId, curriculum, statusMap)
 			};
 		}),
-		pastMembers: roster
-			.filter((r) => r.leftOn)
-			.sort((a, b) => String(b.leftOn).localeCompare(String(a.leftOn))),
+		pastMembers: pastOnly(roster, (r) => r.id).sort((a, b) =>
+			String(b.leftOn).localeCompare(String(a.leftOn))
+		),
 		coaches,
 		availableCoaches: staffList.filter((s) => !coaches.some((c) => c.memberId === s.memberId)),
 		meetings: sortMeetings(meetings),
@@ -406,6 +407,146 @@ export async function moveIntoClass(gymId: string, athleteId: string, classId: s
 			.onConflictDoNothing();
 	});
 	return true;
+}
+
+// ---------- archive and restore ----------
+
+/**
+ * Archive a group: hide it and end every current membership on the gym's today. The ended rows get
+ * the group's own `archivedAt`, which is how restoring finds them. A group already archived is left
+ * as it is (a second archive would move the group's timestamp away from its rows' marks).
+ */
+export async function archiveGroup(groupId: string) {
+	await db.transaction(async (tx) => {
+		const archivedAt = new Date();
+		const [done] = await tx
+			.update(group)
+			.set({ archivedAt })
+			.where(and(eq(group.id, groupId), isNull(group.archivedAt)))
+			.returning({ id: group.id });
+		if (!done) return;
+		await tx
+			.update(groupMember)
+			.set({ leftOn: await gymToday(tx, groupId), archivedAt })
+			.where(and(eq(groupMember.groupId, groupId), isNull(groupMember.leftOn)));
+	});
+}
+
+/**
+ * Athletes whose membership the group's latest archive ended. Compared with the group's own
+ * `archivedAt` in SQL, so earlier archives and kids removed by hand don't match. Deleted athletes
+ * are gone (their rows cascade).
+ */
+export function archivedRoster(tx: DbOrTx, gymId: string, groupId: string) {
+	return tx
+		.select({
+			id: athlete.id,
+			name: athlete.name,
+			rowId: groupMember.id,
+			leftOn: groupMember.leftOn
+		})
+		.from(groupMember)
+		.innerJoin(group, eq(group.id, groupMember.groupId))
+		.innerJoin(athlete, eq(athlete.id, groupMember.athleteId))
+		.where(
+			and(
+				eq(groupMember.groupId, groupId),
+				eq(group.gymId, gymId),
+				eq(athlete.gymId, gymId),
+				eq(groupMember.archivedAt, group.archivedAt)
+			)
+		)
+		.orderBy(asc(athlete.name));
+}
+
+/**
+ * Of `athleteIds`, those currently in another active class of the program: the same rule as
+ * `moveIntoClass`, which keeps one class per program.
+ */
+export function inOtherClass(
+	tx: DbOrTx,
+	gymId: string,
+	groupId: string,
+	programId: string,
+	athleteIds: string[]
+) {
+	return tx
+		.selectDistinct({ id: groupMember.athleteId })
+		.from(groupMember)
+		.innerJoin(group, eq(group.id, groupMember.groupId))
+		.innerJoin(level, eq(level.id, group.levelId))
+		.where(
+			and(
+				eq(group.gymId, gymId),
+				eq(group.kind, 'class'),
+				isNull(group.archivedAt),
+				eq(level.programId, programId),
+				ne(group.id, groupId),
+				inArray(groupMember.athleteId, athleteIds),
+				isNull(groupMember.leftOn)
+			)
+		);
+}
+
+/**
+ * Restore an archived group with the roster it had when archived. For a class, athletes now in
+ * another class of the same program are left out and named. Restored the same gym day it was
+ * archived (an undo), the archived memberships are reopened, so history shows no leave; restored
+ * later, they're re-added as new memberships joined today and the old rows stay as history.
+ * Returns null if the group wasn't archived (already restored).
+ */
+export async function restoreGroup(gymId: string, groupId: string) {
+	return db.transaction(async (tx) => {
+		// Row lock: a second restore waits, then finds the group no longer archived.
+		const [g] = await tx
+			.select({ kind: group.kind, levelId: group.levelId })
+			.from(group)
+			.where(and(eq(group.id, groupId), eq(group.gymId, gymId), isNotNull(group.archivedAt)))
+			.for('update');
+		if (!g) return null;
+		const roster = await archivedRoster(tx, gymId, groupId);
+		const lvl = g.kind === 'class' && g.levelId ? await levelInGym(gymId, g.levelId) : null;
+		const ids = roster.map((a) => a.id);
+		const elsewhere =
+			lvl && ids.length ? await inOtherClass(tx, gymId, groupId, lvl.programId, ids) : [];
+		const busy = new Set(elsewhere.map((r) => r.id));
+		const back = roster.filter((a) => !busy.has(a.id));
+		await tx.update(group).set({ archivedAt: null }).where(eq(group.id, groupId));
+
+		// Every marked row has the archive's leave date, so one check decides undo vs. re-add.
+		const today = await gymToday(tx, groupId);
+		let restored: number;
+		if (back.length && back[0].leftOn === today) {
+			const reopened = await tx
+				.update(groupMember)
+				.set({ leftOn: null, archivedAt: null })
+				.where(
+					and(
+						inArray(
+							groupMember.id,
+							back.map((a) => a.rowId)
+						),
+						// Like addGroupMembers, skip anyone already current (the unique index would refuse).
+						notInArray(
+							groupMember.athleteId,
+							tx
+								.select({ id: groupMember.athleteId })
+								.from(groupMember)
+								.where(and(eq(groupMember.groupId, groupId), isNull(groupMember.leftOn)))
+						)
+					)
+				)
+				.returning({ id: groupMember.id });
+			restored = reopened.length;
+		} else {
+			restored = await addGroupMembers(
+				tx,
+				groupId,
+				back.map((a) => a.id)
+			);
+		}
+		return { restored, skipped: roster.filter((a) => busy.has(a.id)).map((a) => a.name) };
+	});
 }
 
 /** Active classes at a level, for the "move into a class at the new level" offer. */
@@ -546,17 +687,14 @@ export function groupActions(kind: GroupKind) {
 		},
 		archive: async (event: RequestEvent) => {
 			const { g } = await ctx(event);
-			await db.transaction(async (tx) => {
-				await tx.update(group).set({ archivedAt: new Date() }).where(eq(group.id, g.id));
-				await tx
-					.update(groupMember)
-					.set({ leftOn: await gymToday(tx, g.id) })
-					.where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftOn)));
-			});
+			await archiveGroup(g.id);
 		},
+		/** Restore with the roster it had when archived; see `restoreGroup`. */
 		unarchive: async (event: RequestEvent) => {
-			const { g } = await ctx(event);
-			await db.update(group).set({ archivedAt: null }).where(eq(group.id, g.id));
+			const { gymId, g } = await ctx(event);
+			const r = await restoreGroup(gymId, g.id);
+			if (!r) return fail(400, { message: `This ${kind} was already restored` });
+			return r;
 		},
 		/** Only a group that never had members can be deleted; others are archived. */
 		delete: async (event: RequestEvent) => {

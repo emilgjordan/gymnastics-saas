@@ -71,6 +71,13 @@
       "when": 1797537238555,
       "tag": "0009_gym_time_zone",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797539123375,
+      "tag": "0010_group_member_archived_at",
+      "breakpoints": true
     }
   ]
 }

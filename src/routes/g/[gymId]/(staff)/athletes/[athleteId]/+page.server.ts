@@ -21,6 +21,7 @@ import {
 import { loginsForAthlete, removeLink } from '$lib/server/family';
 import { owner, staff } from '$lib/server/guards';
 import { selfInviteRule } from '$lib/age';
+import { pastOnly } from '$lib/groups';
 import { str } from '$lib/server/util';
 import { isStatus } from '$lib/progress';
 import type { Actions, PageServerLoad } from './$types';
@@ -60,7 +61,7 @@ export const load: PageServerLoad = async (event) => {
 			levels,
 			selfInvite: selfInviteRule(a.birthYear, year),
 			groups: groups.filter((g) => !g.leftOn && !g.archivedAt),
-			pastGroups: groups.filter((g) => g.leftOn)
+			pastGroups: pastOnly(groups, (g) => g.id)
 		},
 		view
 	};
