@@ -1,0 +1,1 @@
+ALTER TABLE "gym" ADD COLUMN "time_zone" text;

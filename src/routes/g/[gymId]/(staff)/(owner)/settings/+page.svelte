@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormError from '$lib/components/FormError.svelte';
+	import TimeZoneField from '$lib/components/TimeZoneField.svelte';
 	import { submit } from '$lib/forms';
 	let { data, form } = $props();
 </script>
@@ -11,8 +12,8 @@
 
 <form
 	method="POST"
-	action="?/rename"
-	use:enhance={submit({ reset: false, success: 'Gym name saved' })}
+	action="?/general"
+	use:enhance={submit({ reset: false, success: 'Settings saved' })}
 	class="mt-6 max-w-xl space-y-4 card p-6"
 >
 	<h2 class="font-semibold">General</h2>
@@ -21,6 +22,7 @@
 		<label class="label" for="name">Gym name</label>
 		<input class="input" id="name" name="name" value={data.gym.name} required />
 	</div>
+	<TimeZoneField value={data.gym.timeZone} />
 	<div class="flex items-center justify-end gap-3">
 		<button class="btn-primary">Save</button>
 	</div>

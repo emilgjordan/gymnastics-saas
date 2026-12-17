@@ -5,6 +5,18 @@ decided, what's next. Don't rewrite old entries; correct them with a new one.
 
 Entries up to 2026-12-13 were moved here from the product plan's research log.
 
+## 2026-12-17
+
+- Built the gym time zone setting (branch `claude/gym-timezone`, pilot item 4): `gym.time_zone`
+  (migration 0009), set in Settings or prefilled at onboarding; "Today" and next-meeting order use the
+  gym's zone instead of the viewer's device.
+- Decided: existing gyms get null (falls back to device time) rather than a guessed backfill.
+- Decided (Emil): roster join/leave dates use the gym's date too; they were Postgres `current_date`,
+  the server's UTC day, so a west-coast removal after ~4pm was dated tomorrow.
+- Learned: the local Postgres lacks 18 older zone names that browsers report (e.g. `Asia/Calcutta` for
+  India), so the gym's date is computed in JS and Postgres only stores a plain date.
+- Next: PR review and merge; then pilot item 5 (restoring an archived group's roster).
+
 ## 2026-12-16 (3)
 
 - PR #15 (parent and athlete logins) merged.

@@ -42,6 +42,11 @@ export type AthleteLoginRelation = (typeof athleteLoginRelationEnum.enumValues)[
 export const gym = pgTable('gym', {
 	id: id(),
 	name: text('name').notNull(),
+	/**
+	 * IANA time zone (e.g. America/Los_Angeles) that decides "today" for the gym's classes and teams.
+	 * Null for gyms made before it existed: they fall back to each viewer's device time until set.
+	 */
+	timeZone: text('time_zone'),
 	createdAt: createdAt()
 });
 
@@ -259,6 +264,8 @@ export const groupMember = pgTable(
 		athleteId: text('athlete_id')
 			.notNull()
 			.references(() => athlete.id, { onDelete: 'cascade' }),
+		// Writes set joinedOn/leftOn to the gym's own day (`gymToday` in athletes.ts); this default is
+		// only a fallback for inserts that don't (the demo seed sets its own dates).
 		joinedOn: date('joined_on')
 			.notNull()
 			.default(sql`current_date`),

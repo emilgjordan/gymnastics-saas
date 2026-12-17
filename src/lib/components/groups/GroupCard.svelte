@@ -1,24 +1,27 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import ProgressBar from '$lib/components/ProgressBar.svelte';
-	import { formatMeeting, meetsToday } from '$lib/schedule';
+	import { formatMeeting, meetsToday, type TimeZone } from '$lib/schedule';
 	import type { GroupSummary } from '$lib/server/groups';
 
 	let {
 		g,
 		href,
+		timeZone,
 		showProgram = true
 	}: {
 		g: GroupSummary;
 		href: string;
+		/** The gym's time zone, which decides "Today". */
+		timeZone: TimeZone;
 		/** False when the list already groups cards under a program heading. */
 		showProgram?: boolean;
 	} = $props();
 
-	// "Today" is the viewer's own day, so it is worked out in the browser, not on the server.
+	// "Today" is the gym's day (the viewer's own if the gym has no time zone), read in the browser.
 	let now = $state<Date | null>(null);
 	onMount(() => (now = new Date()));
-	const today = $derived(now ? meetsToday(g.meetings, now) : false);
+	const today = $derived(now ? meetsToday(g.meetings, timeZone, now) : false);
 	const levelText = $derived(
 		(showProgram ? g.levelLabel : g.levelName) ?? (g.kind === 'team' ? 'Mixed levels' : 'No level')
 	);

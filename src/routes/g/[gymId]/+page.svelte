@@ -38,6 +38,6 @@
 		</div>
 	{/snippet}
 	{#snippet children(d)}
-		<DashboardView {d} gymId={data.gym.id} role={data.role} />
+		<DashboardView {d} gymId={data.gym.id} role={data.role} timeZone={data.gym.timeZone} />
 	{/snippet}
 </Streamed>

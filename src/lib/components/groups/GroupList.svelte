@@ -13,7 +13,7 @@
 	import { onMount } from 'svelte';
 
 	type Data = ReturnType<typeof loadGroupList> & {
-		gym: { id: string; name: string };
+		gym: { id: string; name: string; timeZone: string | null };
 		memberId: string;
 	};
 	let { kind, data, message }: { kind: 'team' | 'class'; data: Data; message?: string } = $props();
@@ -24,7 +24,8 @@
 	const title = $derived(kind === 'class' ? 'Classes' : 'Teams');
 	const word = $derived(kind === 'class' ? 'class' : 'team');
 	const plural = $derived(kind === 'class' ? 'classes' : 'teams');
-	// "My classes" are ordered by the viewer's own clock, so only once the page is in the browser.
+	// "My classes" are ordered by the gym's clock (the viewer's if the gym has no time zone), read
+	// once the page is in the browser.
 	let now = $state<Date | null>(null);
 	onMount(() => (now = new Date()));
 </script>
@@ -105,6 +106,7 @@
 			{@const mine = now
 				? byNextMeeting(
 						l.groups.filter((g) => g.mine),
+						data.gym.timeZone,
 						now
 					)
 				: l.groups.filter((g) => g.mine)}
@@ -119,7 +121,11 @@
 				{#if kind === 'class' && !data.archived && mine.length}
 					<h2 class="mb-3 font-semibold">My classes</h2>
 					<div class="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{#each mine as g (g.id)}<GroupCard {g} href="{base}/{path}/{g.id}" />{/each}
+						{#each mine as g (g.id)}<GroupCard
+								timeZone={data.gym.timeZone}
+								{g}
+								href="{base}/{path}/{g.id}"
+							/>{/each}
 					</div>
 					<h2 class="mb-3 font-semibold">All classes</h2>
 				{/if}
@@ -130,6 +136,7 @@
 							<h3 class="mt-6 mb-3 text-sm font-semibold text-slate-500">{p.name}</h3>
 							<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 								{#each gs as g (g.id)}<GroupCard
+										timeZone={data.gym.timeZone}
 										{g}
 										href="{base}/{path}/{g.id}"
 										showProgram={false}
@@ -141,12 +148,20 @@
 					{#if rest.length}
 						<h3 class="mt-6 mb-3 text-sm font-semibold text-slate-500">No level</h3>
 						<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-							{#each rest as g (g.id)}<GroupCard {g} href="{base}/{path}/{g.id}" />{/each}
+							{#each rest as g (g.id)}<GroupCard
+									timeZone={data.gym.timeZone}
+									{g}
+									href="{base}/{path}/{g.id}"
+								/>{/each}
 						</div>
 					{/if}
 				{:else}
 					<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-						{#each l.groups as g (g.id)}<GroupCard {g} href="{base}/{path}/{g.id}" />{/each}
+						{#each l.groups as g (g.id)}<GroupCard
+								timeZone={data.gym.timeZone}
+								{g}
+								href="{base}/{path}/{g.id}"
+							/>{/each}
 					</div>
 				{/if}
 			{/if}

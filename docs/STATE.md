@@ -3,7 +3,7 @@
 Claude's working notes for this repo: what Chalkboard is, how the code is laid out, what's decided and
 what's next. Read this at the start of every session. `/wrapup` keeps it current.
 
-- Last updated: 2026-12-16 (main at PR #15)
+- Last updated: 2026-12-17 (main at PR #16; gym time zone in review)
 - Product plan (shared with Owen and Emilio, source of truth for direction):
   https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq — read it with the Claude Docs tools, never web fetch.
 - History: [LOG.md](LOG.md), newest first. Read it only when you need to know how something came about.
@@ -41,7 +41,7 @@ parents most want to see progress).
 - Local: `npm run db:start` (docker compose Postgres), `npm run db:migrate`, `npm run db:seed`, `npm run dev`.
   Checks: `npm run check`, `npm run lint`, `npm test` (vitest; tests sit next to the code as `*.test.ts`).
 - New migrations: edit `src/lib/server/db/schema.ts`, then `npm run db:generate`. Latest is
-  `0008_athlete_login.sql`.
+  `0009_gym_time_zone.sql`.
 
 ## Code map
 
@@ -50,6 +50,7 @@ parents most want to see progress).
 | `src/lib/server/db/schema.ts`                                       | Tables: gym, member, program, level, apparatus, skill, athlete, athleteLogin, athleteLevel, group, groupMeeting, groupMember, groupCoach, athleteSkill, skillLog, invite. Auth tables in `auth.schema.ts` (generated: `npm run auth:schema`)                        |
 | `src/lib/server/*.ts`                                               | Domain modules: gyms, athletes (`createAthletes` makes every athlete), groups, rosterImport, history (+ historyPages, historyRoutes), family (all `athlete_login` access), invites + inviteAge, guards, email, auth, seedCurriculum, template, levelLabel, activity |
 | `src/lib/age.ts`                                                    | Age rules for athlete logins: birth-year rule, exact age, UTC-12 "today"                                                                                                                                                                                            |
+| `src/lib/schedule.ts`                                               | Meeting times and the gym's clock: "Today", next meeting, `localDate` (gym's date), `isTimeZone`. Tests run with device and gym in different zones                                                                                                                  |
 | `src/lib/import/`                                                   | Roster import, client-safe: CSV reading (encodings, delimiters), column guessing, row reading, duplicate matching; fixtures shaped like iClassPro and Jackrabbit exports                                                                                            |
 | `src/lib/server/cop/`                                               | FIG skill library: `cop-2025-2028.json` (1,301 MAG/WAG elements) + loader                                                                                                                                                                                           |
 | `scripts/cop/`                                                      | Python extraction from the FIG Code of Points PDFs (PDFs and intermediate JSON are gitignored). See its README                                                                                                                                                      |
@@ -71,6 +72,12 @@ parents most want to see progress).
   several. A class has a level (default skill grid); a team's level is optional. Mismatch is shown.
 - Groups have weekly meetings (weekday, start, length; several per week allowed), optional age range, and
   roster history via join/leave dates. No sessions/terms; old classes are archived, kids bulk-moved.
+- **Gym time zone** (`gym.time_zone`, IANA name): meeting times are the gym's local times, and the gym's
+  zone decides "Today" and next-meeting order for everyone, whatever their device's zone (worked out in
+  the browser). Roster join/leave dates are the gym's date too, computed in JS (`gymToday`), not with
+  Postgres `at time zone`: some Postgres builds lack older names browsers report (`Asia/Calcutta`).
+  Owners set it in Settings (searchable list, device zone suggested); onboarding prefills the browser's.
+  Gyms made before it have none and fall back to device time (and the database's UTC day for rosters).
 - Moving up sets the next level in that program, then offers a class at that level.
 - **Skill status** per athlete per skill: not started / working / mastered, with mastered date.
 - **skillLog** holds every status change and note as a dated entry (history timeline).
@@ -100,7 +107,8 @@ parents most want to see progress).
 ## Known limits
 
 - Each skill belongs to exactly one level; the same skill in two levels is two records.
-- "Today" in My classes uses device time; no gym time zone.
+- Gyms created before the time zone setting have none until an owner sets it: "Today" then follows each
+  viewer's device, and roster dates the server's UTC day. A zone, once set, can be changed but not cleared.
 - Restoring an archived class/team doesn't restore its members.
 - Only email sent is password reset; invites are links passed by hand.
 - Import reads CSV only; Jackrabbit gyms must save their Excel export as CSV. One class/level per import
@@ -120,7 +128,7 @@ roster import (PR #14), parent and athlete logins (PR #15).
 1. ~~Email sending and forgot password~~ (done, PR #8)
 2. ~~Roster import from enrollment-software CSV (iClassPro, Jackrabbit)~~ (done, PR #14)
 3. ~~Parent and athlete logins: several per athlete, parent confirmation, age check for athletes~~ (done, PR #15)
-4. Gym time zone setting, used for "Today" in My classes
+4. Gym time zone setting, used for "Today" in My classes and roster join/leave dates (in review)
 5. Restoring an archived class/team brings its last roster back
 
 **After the pilot list** (decided Dec 16):

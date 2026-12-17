@@ -7,7 +7,7 @@
  * matches nothing. Roster rows are never deleted: leaving a group sets `left_on`.
  */
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
-import { and, asc, eq, inArray, isNull, isNotNull, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, isNotNull, ne, notInArray } from 'drizzle-orm';
 import { db } from './db';
 import {
 	athlete,
@@ -27,6 +27,7 @@ import {
 	getAthleteLevels,
 	getCurriculum,
 	getStatusesForGym,
+	gymToday,
 	levelProgressFor,
 	moveUp,
 	programFor,
@@ -339,7 +340,7 @@ async function leave(groupId: string, athleteIds: string[]) {
 	if (!athleteIds.length) return;
 	await db
 		.update(groupMember)
-		.set({ leftOn: sql`current_date` })
+		.set({ leftOn: await gymToday(db, groupId) })
 		.where(
 			and(
 				eq(groupMember.groupId, groupId),
@@ -386,10 +387,12 @@ export async function moveIntoClass(gymId: string, athleteId: string, classId: s
 			)
 		);
 	await db.transaction(async (tx) => {
+		// Every class here is in the same gym, so one "today" serves the leaves and the join.
+		const today = await gymToday(tx, target.id);
 		for (const { id } of sameProgram)
 			await tx
 				.update(groupMember)
-				.set({ leftOn: sql`current_date` })
+				.set({ leftOn: today })
 				.where(
 					and(
 						eq(groupMember.groupId, id),
@@ -397,7 +400,10 @@ export async function moveIntoClass(gymId: string, athleteId: string, classId: s
 						isNull(groupMember.leftOn)
 					)
 				);
-		await tx.insert(groupMember).values({ groupId: target.id, athleteId }).onConflictDoNothing();
+		await tx
+			.insert(groupMember)
+			.values({ groupId: target.id, athleteId, joinedOn: today })
+			.onConflictDoNothing();
 	});
 	return true;
 }
@@ -544,7 +550,7 @@ export function groupActions(kind: GroupKind) {
 				await tx.update(group).set({ archivedAt: new Date() }).where(eq(group.id, g.id));
 				await tx
 					.update(groupMember)
-					.set({ leftOn: sql`current_date` })
+					.set({ leftOn: await gymToday(tx, g.id) })
 					.where(and(eq(groupMember.groupId, g.id), isNull(groupMember.leftOn)));
 			});
 		},
@@ -619,9 +625,10 @@ export function groupActions(kind: GroupKind) {
 			const list = await athletesInGym(gymId, ids(form));
 			if (!list.length) return fail(400, { message: 'Select athletes first' });
 			await db.transaction(async (tx) => {
+				const today = await gymToday(tx, g.id);
 				await tx
 					.update(groupMember)
-					.set({ leftOn: sql`current_date` })
+					.set({ leftOn: today })
 					.where(
 						and(
 							eq(groupMember.groupId, g.id),
@@ -631,7 +638,7 @@ export function groupActions(kind: GroupKind) {
 					);
 				await tx
 					.insert(groupMember)
-					.values(list.map((athleteId) => ({ groupId: to.id, athleteId })))
+					.values(list.map((athleteId) => ({ groupId: to.id, athleteId, joinedOn: today })))
 					.onConflictDoNothing();
 			});
 			return { moved: list.length, to: to.name };

@@ -34,7 +34,13 @@ export const handleGymAccess: Handle = async ({ event, resolve }) => {
 	}
 
 	const [row] = await db
-		.select({ gymId: gym.id, gymName: gym.name, memberId: member.id, role: member.role })
+		.select({
+			gymId: gym.id,
+			gymName: gym.name,
+			timeZone: gym.timeZone,
+			memberId: member.id,
+			role: member.role
+		})
 		.from(member)
 		.innerJoin(gym, eq(gym.id, member.gymId))
 		.where(and(eq(member.gymId, gymId), eq(member.userId, event.locals.user.id)))
@@ -42,7 +48,7 @@ export const handleGymAccess: Handle = async ({ event, resolve }) => {
 
 	if (!row) error(404, 'Gym not found');
 
-	event.locals.gym = { id: row.gymId, name: row.gymName };
+	event.locals.gym = { id: row.gymId, name: row.gymName, timeZone: row.timeZone };
 	event.locals.membership = { id: row.memberId, role: row.role };
 
 	const routeId = event.route.id;
