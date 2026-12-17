@@ -8,7 +8,7 @@ Entries up to 2026-12-13 were moved here from the product plan's research log.
 ## 2026-12-17 (2)
 
 - PR #17 (gym time zone) merged. Built restoring an archived group's roster (branch
-  `claude/restore-roster`, pilot item 5, the last one): archive marks the rows it ends
+  `claude/restore-roster`, PR #18, pilot item 5, the last one): archive marks the rows it ends
   (`group_member.archived_at`, migration 0010) and restore brings exactly those athletes back.
 - Decided (Emil): mark rows rather than match on leave date (matching also caught kids removed by hand
   that day); no backfill for older archives, since production has no real gym data yet.
