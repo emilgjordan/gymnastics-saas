@@ -7,7 +7,7 @@ Entries up to 2026-12-13 were moved here from the product plan's research log.
 
 ## 2026-12-17
 
-- Built the gym time zone setting (branch `claude/gym-timezone`, pilot item 4): `gym.time_zone`
+- Built the gym time zone setting (branch `claude/gym-timezone`, PR #17, pilot item 4): `gym.time_zone`
   (migration 0009), set in Settings or prefilled at onboarding; "Today" and next-meeting order use the
   gym's zone instead of the viewer's device.
 - Decided: existing gyms get null (falls back to device time) rather than a guessed backfill.
