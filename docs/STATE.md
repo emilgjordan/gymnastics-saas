@@ -3,7 +3,7 @@
 Claude's working notes for this repo: what Chalkboard is, how the code is laid out, what's decided and
 what's next. Read this at the start of every session. `/wrapup` keeps it current.
 
-- Last updated: 2026-12-17 (main at PR #16; PR #17 in review)
+- Last updated: 2026-12-17 (main at PR #17; restore-roster PR in review)
 - Product plan (shared with Owen and Emilio, source of truth for direction):
   https://claude.ai/artifact/GJg4LD3B6V6aTV5q3hXpjq — read it with the Claude Docs tools, never web fetch.
 - History: [LOG.md](LOG.md), newest first. Read it only when you need to know how something came about.
@@ -41,7 +41,7 @@ parents most want to see progress).
 - Local: `npm run db:start` (docker compose Postgres), `npm run db:migrate`, `npm run db:seed`, `npm run dev`.
   Checks: `npm run check`, `npm run lint`, `npm test` (vitest; tests sit next to the code as `*.test.ts`).
 - New migrations: edit `src/lib/server/db/schema.ts`, then `npm run db:generate`. Latest is
-  `0009_gym_time_zone.sql`.
+  `0010_group_member_archived_at.sql`.
 
 ## Code map
 
@@ -72,6 +72,13 @@ parents most want to see progress).
   several. A class has a level (default skill grid); a team's level is optional. Mismatch is shown.
 - Groups have weekly meetings (weekday, start, length; several per week allowed), optional age range, and
   roster history via join/leave dates. No sessions/terms; old classes are archived, kids bulk-moved.
+- **Archive and restore:** archiving ends every current membership and marks those rows with the group's
+  own archive time (`group_member.archived_at`), so restore brings back exactly that roster, not kids
+  removed by hand the same day. Restored the same gym day (an undo), the rows are reopened and history
+  shows no leave; restored later, kids rejoin as new memberships and the old rows stay as history. A
+  class leaves out kids now in another active class of the same program (one class per program, as when
+  moving up) and names them; teams bring everyone back. "Past members" and an athlete's past classes
+  list only people/groups not current, once each, latest stint.
 - **Gym time zone** (`gym.time_zone`, IANA name): meeting times are the gym's local times, and the gym's
   zone decides "Today" and next-meeting order for everyone, whatever their device's zone (worked out in
   the browser). Roster join/leave dates are the gym's date too, computed in JS (`gymToday`), not with
@@ -109,7 +116,8 @@ parents most want to see progress).
 - Each skill belongs to exactly one level; the same skill in two levels is two records.
 - Gyms created before the time zone setting have none until an owner sets it: "Today" then follows each
   viewer's device, and roster dates the server's UTC day. A zone, once set, can be changed but not cleared.
-- Restoring an archived class/team doesn't restore its members.
+- Archive/restore behaviour is tested only through SQL shape and pure helpers (no test database); it was
+  checked by hand against a scratch Postgres.
 - Only email sent is password reset; invites are links passed by hand.
 - Import reads CSV only; Jackrabbit gyms must save their Excel export as CSV. One class/level per import
   (class names in the file are ignored). Re-import matching relies on name + birth year (no student id stored).
@@ -121,15 +129,15 @@ parents most want to see progress).
 
 Shipped: history timeline (Dec 2), classes and groups (Dec 4, PRs #6–7), forgot password (PR #8), rename
 (PR #9), landing page (PR #10), own skill descriptions (PR #11), web analytics (PR #12), context system and `/wrapup` (PR #13),
-roster import (PR #14), parent and athlete logins (PR #15).
+roster import (PR #14), parent and athlete logins (PR #15), gym time zone (PR #17).
 
 **Next — before the first pilot gym** (decided Dec 6), so a gym can run for weeks without us:
 
 1. ~~Email sending and forgot password~~ (done, PR #8)
 2. ~~Roster import from enrollment-software CSV (iClassPro, Jackrabbit)~~ (done, PR #14)
 3. ~~Parent and athlete logins: several per athlete, parent confirmation, age check for athletes~~ (done, PR #15)
-4. Gym time zone setting, used for "Today" in My classes and roster join/leave dates (in review, PR #17)
-5. Restoring an archived class/team brings its last roster back
+4. ~~Gym time zone setting, used for "Today" in My classes and roster join/leave dates~~ (done, PR #17)
+5. Restoring an archived class/team brings its last roster back (in review)
 
 **After the pilot list** (decided Dec 16):
 

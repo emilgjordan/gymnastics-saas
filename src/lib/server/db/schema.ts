@@ -213,7 +213,8 @@ export const athleteLevel = pgTable(
 /**
  * A team or a class: kids training together with coaches (and, for classes, meeting times).
  * A class has a level (its default skill grid); for teams it's optional.
- * Archived groups are hidden from lists; their members got a leftOn date when archived.
+ * Archived groups are hidden from lists; their members got a leftOn date when archived, and those
+ * rows are marked (`groupMember.archivedAt`) so restoring brings the same athletes back.
  */
 export const group = pgTable(
 	'gym_group',
@@ -269,7 +270,11 @@ export const groupMember = pgTable(
 		joinedOn: date('joined_on')
 			.notNull()
 			.default(sql`current_date`),
-		leftOn: date('left_on')
+		leftOn: date('left_on'),
+		// Set when archiving the group ended this membership: the group's `archivedAt` at that moment.
+		// Restoring re-adds the rows whose value equals the group's current `archivedAt`, so kids removed
+		// by hand (even the same day) and earlier archives don't come back. Null for every other leave.
+		archivedAt: timestamp('archived_at')
 	},
 	(t) => [
 		uniqueIndex('group_member_current_idx')

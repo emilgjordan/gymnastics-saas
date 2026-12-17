@@ -5,6 +5,21 @@ decided, what's next. Don't rewrite old entries; correct them with a new one.
 
 Entries up to 2026-12-13 were moved here from the product plan's research log.
 
+## 2026-12-17 (2)
+
+- PR #17 (gym time zone) merged. Built restoring an archived group's roster (branch
+  `claude/restore-roster`, pilot item 5, the last one): archive marks the rows it ends
+  (`group_member.archived_at`, migration 0010) and restore brings exactly those athletes back.
+- Decided (Emil): mark rows rather than match on leave date (matching also caught kids removed by hand
+  that day); no backfill for older archives, since production has no real gym data yet.
+- Decided (Emil): a class leaves out kids now in another class of the same program and names them in the
+  toast; teams bring everyone back. A same-day restore is an undo (rows reopened, join dates kept); a
+  later one adds new rows and keeps the old as history.
+- Decided (Emil): "Past members" and an athlete's past classes no longer list current members, and show
+  each person or group once; before, anyone who rejoined appeared in both lists.
+- Left: restore behaviour has no automated test against a database (the repo has none); checked by hand.
+  Next: merge, then the app design refresh.
+
 ## 2026-12-17
 
 - Built the gym time zone setting (branch `claude/gym-timezone`, PR #17, pilot item 4): `gym.time_zone`

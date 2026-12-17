@@ -1,0 +1,1 @@
+ALTER TABLE "group_member" ADD COLUMN "archived_at" timestamp;
